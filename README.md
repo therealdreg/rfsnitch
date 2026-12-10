@@ -1,42 +1,169 @@
 # rfsnitch
 
 rfsnitch shows how to read a secret from the power a microcontroller uses. A small resistor in
-the chip's supply turns its current into a voltage, a small transformer passes the fast part of
-that voltage to an amplifier, and an oscilloscope records it. Everything here is for learning,
+the chip's supply turns its current into a voltage, a small transformer passes the changes of
+that voltage to an amplifier, and an oscilloscope records them. Everything here is for learning,
 one step at a time, with real measurements.
 
 Some of the ideas come from NewAE's ChipWhisperer project: our target board is their CW304 Notduino
-[1], their password bypass lab [2] attacks a password check like ours, and their CPA lab [12]
-attacks AES firmware as our CPA lesson does. The code and the firmware source here are our own,
-under the MIT license; the .hex files also hold AVR-LibC's start-up and watchdog code, under its own
-license.
+[1], their password bypass lab [2] attacks a password check like ours, their CPA lab [12] attacks
+AES firmware as our CPA lesson does, and we count the place of the right key guess as their
+analyzer does [21]. The code and the firmware source here are our own, under the MIT license; the
+.hex files also hold AVR-LibC's start-up and watchdog code, under its own license.
 
 ## Words you will meet
 
 These come up all through the lessons:
 
+- A microcontroller is a small computer in one chip. We attack an ATmega328P and call it the chip;
+  the target is the chip on its board.
 - Voltage is the electric push between two points, in volts (V): 1 mV is a thousandth of a volt.
-  Current is how much electricity flows, in amperes (A): 1 mA is a thousandth of an ampere.
-- A resistor holds back the current, and its size is in ohms (Ω). A shunt is a small resistor put in
-  a supply on purpose: the current through it makes a small voltage across it.
+  Current is how much electric charge flows each second, in amperes (A): 1 mA is a thousandth of an
+  ampere. Power is voltage times current.
+- A resistor holds back the current, and its size is in ohms (Ω): 1 MΩ is a million ohms.
 - VCC is the plus side of a supply, 3.3 V on our board, and GND (ground) its minus side, 0 V.
-- A capacitor stores a little electric charge. It lets changes through and blocks a current that
-  stays steady, called DC (direct current). Its size is in farads: 1 µF is a thousand nF, and 1 nF
-  is a thousand pF.
 - Firmware is the program that runs inside a chip.
-- A pin of the chip is high when the chip puts its supply's voltage on it, and low at 0 V.
-- 1 µs is a millionth of a second, and 1 ns a thousandth of a µs. 1 MHz is a million times a second.
-- An oscilloscope draws a voltage against time. It measures the voltage many times a second, and
-  each measurement is a sample: 500 MSa/s means 500 million samples a second, one every 2 ns. Its
-  screen has a grid, and each square is a division: at 0.2 V per division, a square is 0.2 V tall.
+- A pin is one of the chip's metal legs. It is high when the chip puts its supply's voltage on it,
+  and low at 0 V.
+- 1 µs is a millionth of a second, and 1 ns a thousandth of a µs. A frequency counts how many times
+  a second something repeats: 1 kHz is a thousand times a second, and 1 MHz a million.
+- An oscilloscope (scope for short) draws a voltage against time. It measures the voltage many
+  times a second, and each measurement is a sample: 500 MSa/s means 500 million samples a second,
+  one every 2 ns. Its screen has a grid, and each square is a division: at 0.2 V per division, a
+  square is 0.2 V tall. Its inputs are channels, and ours uses channel 1. Its bandwidth limit is a
+  filter that weakens what is faster than a set frequency, such as 20 MHz. One recording is a
+  capture, and the line it draws is a trace: a power trace when it follows a chip's current.
 - A bit is a 0 or a 1, and a byte is 8 bits. Hexadecimal writes numbers with 16 digits, 0 to 9 and a
-  to f, so two of them write one byte. 0x marks a number written that way: 0x64 is 100.
+  to f, each worth 4 bits, so two of them write one byte. 0x marks a number written that way: 0x64
+  is 100 (6 × 16 + 4).
+
+## How it works
+
+### Side channels
+
+A chip that checks a password replies OK or FAIL. One that encrypts scrambles a message with a
+secret key, a number that sets the scrambling, and replies with the scrambled message, the
+ciphertext: whoever has the key can unscramble every message. While a chip works, it also gives
+away things nobody meant it to: how long it takes, how much current it draws, the radio waves it
+sends out. Each of these is a side channel, and an attack that reads a secret through one is a
+side-channel attack; the field is called side-channel analysis, SCA for short. Paul Kocher showed in
+1996 that the time an operation takes can give a key away [8], and in 1999, with Joshua Jaffe and
+Benjamin Jun, that the power a chip uses can too [3]: that is power analysis. Our chip's supply
+stays near 3.3 V, so the power it uses rises and falls with its current, and we measure the
+current. Simple Power Analysis (SPA) reads the secret from the shape of the power traces, as the
+SPA lesson does. Differential Power Analysis (DPA) [3] and Correlation Power Analysis (CPA) [13]
+find it with statistics over many captures, as the CPA lesson does.
+
+### Why the current follows the work
+
+A microcontroller works in tiny steps, one at each tick of its clock, and ours ticks 8 million
+times a second (8 MHz). The ATmega328P is a CMOS chip [5]: it is built from transistors, tiny
+switches that turn on and off. Each time one switches, a little electric charge moves, and the
+current the chip takes from its supply changes with it [20]. At every tick many switches move at
+once, so the current comes in a short burst at every tick. Different work moves different switches:
+an addition, for example, may use other circuits than moving a value into a register, a tiny memory
+inside the chip, so the two can draw different currents [20]. The data counts too, as "The power
+follows the data" shows on our chip in the CPA lesson.
+
+So the current gives away what the chip does and the data it works on. In the SPA lesson the
+password check stops at the first wrong character, and the current shows when it stops: we try each
+character in turn and keep the one that keeps the chip busy longer. In the CPA lesson the chip works
+on bytes made from the key and the message, and the current follows how many of their bits are 1:
+the attack guesses each byte of the key, predicts those bits for every capture, and keeps the guess
+whose predictions rise and fall with the current.
+
+### From the current to the screen
+
+These parts turn the chip's current into a voltage and carry its changes to the oscilloscope,
+joined as the sketch shows:
+
+![How the parts are joined](docs/img/bench_sketch.png)
+
+### The shunt turns the current into a voltage
+
+An oscilloscope measures voltage, so the current has to become a voltage first. A resistor does
+that: the voltage across it, between its two ends, is the current through it times its resistance,
+V = I × R (Ohm's law). Our shunt is a 10 Ω resistor in the wire that feeds the chip's VCC pin, so
+the current the chip takes through that pin goes through the shunt, and a steady extra milliampere
+makes 10 mV more across it. The chip then gets a little less than 3.3 V, so the shunt must stay
+small. The shunt is the part that senses the current: everything after it only carries the changes
+of its voltage to the oscilloscope.
+
+### The capacitor
+
+A capacitor is two metal plates with an insulator between them, so no current can cross it. When
+the voltage across it changes, charge piles up on one plate and leaves the other, and while that
+happens a current flows in the wires on both sides. When the voltage stops changing, the current
+stops. So a capacitor in series, one after the other with something else in the same wire, lets
+changes through and blocks a current that stays steady, called DC (direct current). Its size is in
+farads: 1 µF is a thousand nF, and 1 nF is a thousand pF. The capacitors we add do three jobs on
+our bench:
+
+- The 100 nF in series with the primary, the transformer's first coil ("The transformer" comes
+  next), keeps steady current out of it. To a steady current the primary is only a coil of wire, a
+  fraction of an ohm, so without the capacitor most of the chip's steady current would take that
+  easy path around the 10 Ω shunt, through the coil.
+- The 100 nF from the USB-serial adapter's DTR pin, which the PC can switch, to the chip's RESET
+  pin, which restarts the chip, passes only DTR's change: when the PC turns DTR on, RESET gets a
+  short pulse, and the chip restarts once.
+- The two 22 pF next to the crystal, the part that sets the speed of the chip's clock, let it run:
+  the chip's data sheet recommends two equal ones of 12 pF to 22 pF [5].
+
+### The transformer
+
+A transformer is two coils of wire around one core, a piece of magnetic material. A changing current
+in the first coil, the primary, makes a changing magnetic field in the core, and that changing field
+makes a voltage in the second coil, the secondary. A steady current makes a steady field, which
+makes no voltage, so a transformer, like a capacitor, passes only changes. Ours, the Mini-Circuits
+T1-1T-X65+, is 1:1: the secondary gives about the voltage the primary gets [18], so it does not make
+the signal bigger. It is made for changes from 0.08 MHz to 200 MHz [18], and the chip's bursts,
+8 million a second, fall inside that range. No wire inside the transformer joins its two coils: the
+voltage gets across through the core. If you swap the two ends of either coil, the voltage on the
+secondary turns upside down.
+
+A capacitor alone, from one end of the shunt to the amplifier, also passes the changes, and on a
+quiet bench it did about as well in our tests. But a supply is never perfectly steady. When it
+moves slowly, both ends of the shunt move together, and a capacitor alone passes that movement on,
+because the amplifier then sees one end of the shunt against GND. The primary sits across the
+shunt, so the transformer gets only the difference between the two ends, and a slow movement of
+the whole supply hardly reaches it. A fast one does. In our tests on our board, an LED switching
+on the supply 100,000 times a second got through the transformer about 56 times less than through
+a capacitor alone. At 3 MHz it got through the transformer a third to a half as much as through
+the capacitor, and above about 9 MHz more.
+
+### The amplifier and the 50 Ω load
+
+The voltage across the shunt is small, so an amplifier makes it bigger before the oscilloscope
+records it. Ours is an LNA, a low noise amplifier, made to add little noise of its own. Noise is the
+random wiggle that every circuit adds. The amplifier's gain is how many times bigger it makes the
+signal. The module is printed "Gain: 32dB" and "Vcc: 5V": decibels (dB) measure a ratio, and 32 dB
+is about 40 times in voltage. On another Notduino of ours, we measured the part of the chip's signal
+at the clock's frequency, 8 MHz, a smooth wave that rises and falls once each tick: 12 mV peak to
+peak (from its lowest to its highest) at the chip's VCC pin, and 382 mV at the amplifier's output.
+That is 32 times bigger, through the transformer and the amplifier together: a little less than the
+40 times of the print, and the transformer takes a small part of that [18].
+
+A coax cable made for 50 Ω, a wire inside a round shield, takes the amplifier's output to the
+oscilloscope. Amplifiers made for radio, like this one, are made to feed a 50 Ω load, the
+resistance at the far end of the cable: their gain is given for it, and the cable passes the signal
+cleanly into 50 Ω only. Into any other load, part of the signal bounces back up the cable, nearly
+all of it at 1 MΩ, and the oscilloscope's input is 1 MΩ. So a terminator, a 50 Ω resistor in a
+small plug on channel 1, gives the amplifier the load it is made for.
+
+### The oscilloscope and the trigger
+
+While it waits for the signal at its trigger input, EXT, to rise, an oscilloscope samples all the
+time; then it keeps only a stretch of time around that moment, some of it from before. "The trigger"
+shows the pulse our firmware puts on pin PC0 for this, and a probe takes that pin to EXT. A chip in
+a real product gives no such pulse; ours does, to keep the lessons simple. The PC sets the
+oscilloscope up and reads each capture over USB or the LAN (a local network). It also talks to the
+chip through the USB-serial adapter: spa.py sends password attempts, cpa.py sends messages to
+encrypt, and both read the chip's answers. They are the programs of the two lessons.
 
 ## SPA: a password from the power trace
 
-SPA means Simple Power Analysis. Paul Kocher, Joshua Jaffe and Benjamin Jun described it in their
-1999 paper [3]: we look straight at the power a chip uses while it works. When the path the code
-takes depends on a secret, the power trace can show that path, and so the secret.
+SPA looks straight at the power a chip uses while it works [3]. When the path the code takes
+depends on a secret, the power trace can show that path, and so the secret.
 
 In this lesson a chip checks a password, and we find the password one character at a time,
 without knowing it.
@@ -60,43 +187,34 @@ captures, and the first sections show how we get them.
   into EXT. A USB cable at the back goes to the PC, which sets up the oscilloscope and reads every
   capture. Its screen shows the trigger menu: it starts a capture when the signal at EXT rises
   (Source EXT, Slope Rising). spa.py and cpa.py set channel 1, the time scale and the trigger
-  themselves, and turn channel 2 off. They leave two settings of that menu alone: keep Coupling at
-  DC and Noise Reject at Off, as in the second photo.
+  themselves, and turn channel 2 off.
 - The purple board is the target, a Notduino [1]. Its long black chip is an ATmega328P [5], with an
   8 MHz crystal next to it, the part that sets the speed of the chip's clock. It runs at 3.3 V and
   holds the password.
 - The shunt is a 10 Ω resistor, and the pickup is our name for the transformer with its 100 nF
   capacitor. On our board they plug in, so that they come out and go back. The red clip takes the
   board's VCC to one end of the shunt, and the other end feeds the chip's VCC pin, so the current
-  into that pin goes through the shunt. On a board built from the kit, the shunt is R1 and the
-  pickup is soldered across it ("Run the SPA yourself" says how). On this bench the transformer is
-  connected the other way round, so all our traces come out upside down. Either way works: spa.py
-  compares traces with each other, and cpa.py looks at the size of the correlation.
-- The small green board is the amplifier, an LNA (low noise amplifier). Its input sits on the
-  transformer's SMA connector, a small round connector that screws on, and it makes the
-  transformer's tiny signal bigger: it is printed 32 dB, about 40 times in voltage. A USB-C cable
-  powers it, and a thin cable takes its output to channel 1.
+  into that pin goes through the shunt. On a Notduino built from NewAE's kit, the shunt is R1 and
+  the pickup is soldered across it ("Run the SPA yourself" says how). On this bench the transformer
+  is connected the other way round, so all our traces come out upside down. Either way works:
+  spa.py compares traces with each other, and cpa.py's statistics ignore the sign.
+- The small green board is the amplifier, the LNA. Its input sits on the transformer's SMA
+  connector, a small round connector that screws on, and it makes the transformer's tiny signal
+  bigger. A USB-C cable powers it, and the coax cable takes its output to channel 1.
 - The black probe is the trigger. It goes from the chip's pin PC0 to the oscilloscope's EXT input,
   with its ground clip on GND.
 - The colored wires go to a USB-serial adapter. The PC talks to the chip through it, and it also
   powers the board at 3.3 V.
-- The box with the screen is a Bus Pirate 6 [6]. It switches the red LED on and off to add noise.
-  The two are optional (see "Noise, and why we average").
+- The box with the screen is a Bus Pirate 6 [6]. It blinks a red LED on the board's supply, to make
+  the bench noisier on purpose. The two are optional (see "Noise, and why we average").
 
 ### A power trace
 
-A microcontroller works in tiny steps, one at each tick of its clock. Our chip ticks 8 million
-times a second (8 MHz). At every tick it takes a short burst of current from its supply, and the
-size and shape of the burst depend on what the chip is doing.
-
-The current goes through the shunt and makes a small voltage across it. The transformer passes
-the fast changes of that voltage to the amplifier, and the oscilloscope records what comes out.
-That recording is a power trace.
-
 ![One capture of the attempt "0"](docs/img/spa_1_one_capture.png)
 
-This is one capture while the chip checks a wrong password, "0". The bursts follow the chip's
-clock: the black bar is 125 ns, one tick at 8 MHz. Our traces are upside down, so each burst
+This is one capture while the chip checks a wrong password, "0". It swings around 0 V because only
+the changes of the shunt's voltage get through, made bigger by the amplifier. The bursts follow the
+chip's clock: the black bar is 125 ns, one tick at 8 MHz. Our traces are upside down, so each burst
 shows as a dip. That changes nothing in this lesson: we only compare traces with each other.
 
 ### The trigger
@@ -140,12 +258,11 @@ the average of the 64 was about 4 mV rms.
 
 ### The filter
 
-A frequency counts how many times a second something repeats. The LED blinks 100,000 times a
-second, so it steps every 5 µs and stays put in between: that is slow. The chip's bursts come
-8 million times a second, one every 125 ns, with faster wiggles inside each burst. So a filter can
-take away the slow part and keep the fast part. spa.py uses a high-pass filter, which lets the fast
-part through: it weakens what is slower than 0.5 MHz, anything that repeats less often than once
-every 2 µs, and takes away almost all of what is slower than 0.3 MHz:
+The LED blinks 100,000 times a second, so it steps every 5 µs and stays put in between: that is
+slow. The chip's bursts come 8 million times a second, one every 125 ns, with faster wiggles inside
+each burst. So a filter can take away the slow part and keep the fast part. spa.py uses a high-pass
+filter, which lets the fast part through: it weakens what is slower than 0.5 MHz, anything that
+repeats less often than once every 2 µs, and takes away almost all of what is slower than 0.3 MHz:
 
 ![The filter on the same capture](docs/img/spa_3_filter.png)
 
@@ -165,14 +282,14 @@ sample a lot, so captures that are not lined up blur their average.
 ![The same edge in 16 captures](docs/img/spa_4_align.png)
 
 On the left, the same edge in 16 captures, as they came: they do not fall on top of each other.
-spa.py lines up every capture with the first one. It uses the 2 µs right after the trigger, where
-the chip runs the same instructions in every attempt. It slides the capture one sample at a time, up
-to 8 samples each way, keeps the shift where it matches the first capture best over those 2 µs, and
-refines that shift to a fraction of a sample. Then it slides the capture back, working out the
-values between two samples by drawing a straight line between them. On the right, the same
-16 captures after that. The median is the middle value once the numbers are sorted (with an even
-count, halfway between the two in the middle). Lined up, the median capture was 11.9 mV rms away
-from the average instead of 15.2 mV.
+spa.py lines up every capture with the first one; its output calls this the alignment. It uses the 2
+µs right after the trigger, where the chip runs the same instructions in every attempt. It slides
+the capture one sample at a time, up to 8 samples each way, keeps the shift where it matches the
+first capture best over those 2 µs, and refines that shift to a fraction of a sample. Then it slides
+the capture back, working out the values between two samples by drawing a straight line between
+them. On the right, the same 16 captures after that. The median is the middle value once the numbers
+are sorted (with an even count, halfway between the two in the middle). Lined up, the median capture
+was 11.9 mV rms away from the average instead of 15.2 mV.
 
 A ChipWhisperer can take its samples in step with the target's clock. NewAE calls this capture
 synchronous to the target's clock, and says it helps attacks succeed at much lower sampling
@@ -278,7 +395,7 @@ Each line is a right prefix minus its reference: "d" minus "~", "dr" minus "d~",
 line looks like the one above moved 1.25 µs later: one more round of the loop, 10 ticks. The black
 marks come from the code: 3.5 µs for the first character, plus 1.25 µs for each right character
 before. The bumps near 3 µs, the same in every line, come from the attempt before. When a check
-stops, a register, a small memory inside the chip, keeps the last byte it compared: the zero that
+stops, a register keeps the last byte it compared: the zero that
 ends the text after a right prefix such as "dr", and "~" after its reference "d~". In the next
 attempt the loop loads the first character into that register, and the current depends a little on
 how many 1 bits the register held before: the zero has none, "~" has six. We sent each attempt
@@ -288,8 +405,8 @@ chip answers `OK`, and the attack stops.
 ### The answer leaks too
 
 The chip also hands its answer to its serial port 10 ticks later for each right character, so
-the time of the answer can leak the password too. Kocher described timing attacks in 1996 [8].
-This lesson looks only at the power.
+the time of the answer can leak the password too, as in Kocher's timing attacks [8]. This lesson
+looks only at the power.
 
 ### Run the SPA yourself
 
@@ -305,28 +422,23 @@ You need:
   point) should read 3.0 V or more: the chip can reset itself when its supply drops below 2.5 V to
   2.9 V. If it reads less, put a wire in R5's place. Before you add the LED of "Add the noise", put
   the wire there in any case: the LED's current goes through R5 too.
-- The pickup: a Mini-Circuits T1-1T-X65+ transformer [18], a 1:1 transformer for 0.08 MHz to
-  200 MHz, with a 100 nF C0G capacitor. A transformer has two coils, the primary and the secondary:
-  a changing current in the primary makes a voltage in the secondary, with no wire between them, and
-  1:1 means that voltage is as big as the one on the primary. The primary (pins 4 and 6; pin 6 is at
-  the index mark on the body) goes across the shunt, with the capacitor in series in one of its
-  legs, that is, one after the other, so the same current goes through both. The secondary goes to
-  an SMA connector: pin 3 to its center, pin 1 to its shell. Pins 2 and 5 stay unconnected. The
-  capacitor blocks DC: without it, the primary's winding, a fraction of an ohm, would carry most of
-  the chip's current around the 10 Ω shunt. C0G, also called NP0, is a ceramic whose value stays put
-  with temperature and time.
-- The amplifier: an LNA module for 10 kHz to 3 GHz with 32 dB of gain and SMA connectors. Ours takes
-  5 V from its USB-C socket. Power it from a USB hub that does not feed the USB-serial adapter, as
-  we do: on our bench, plugging it into the adapter's hub reset the chip 3 times in 6.
-- A coax cable (a wire inside a round shield) from the amplifier's SMA to the oscilloscope's input
-  connector, a BNC, and a 50 Ω feed-through terminator for channel 1: the amplifier is made for a
-  50 Ω load, and the oscilloscope's input is 1 MΩ.
+- The pickup: a Mini-Circuits T1-1T-X65+ transformer [18] with a 100 nF C0G capacitor ("The
+  transformer" and "The capacitor" in "How it works" say what they do). The primary (pins 4 and 6;
+  pin 6 is at the index mark on the body) goes across the shunt, with the capacitor in series in
+  one of its legs. The secondary goes to an SMA connector: pin 3 to its center, pin 1 to its shell.
+  Pins 2 and 5 stay unconnected. C0G, also called NP0, is a ceramic whose value stays put with
+  temperature and time.
+- The amplifier: an LNA module sold for 10 kHz to 3 GHz and 32 dB of gain, with SMA connectors.
+  Ours takes 5 V from its USB-C socket. Power it from a USB hub that does not feed the USB-serial
+  adapter, as we do: on our bench, plugging it into the adapter's hub reset the chip 3 times in 6.
+- A 50 Ω coax cable from the amplifier's SMA to the oscilloscope's input connector, a BNC, and a
+  50 Ω feed-through terminator for channel 1 (see "The amplifier and the 50 Ω load").
 - An oscilloscope with an EXT trigger input, and a probe for the trigger. spa.py and cpa.py drive
-  the Siglent SDS1202X-E, over USB or the LAN (a local network); we have tried it on firmware 1.3.28
-  only. With another oscilloscope you write its driver in Python first:
+  the Siglent SDS1202X-E, over USB or the LAN; we have tried it on firmware 1.3.28 only. With
+  another oscilloscope you write its driver in Python first:
   [rfsnitch/scopes/template.py](rfsnitch/scopes/template.py) says what it needs.
-- A USB-serial adapter that works at 3.3 V, with a DTR pin, which the PC can switch to restart the
-  chip, and a 100 nF capacitor for DTR: the Notduino's serial header has none. If the adapter has a
+- A USB-serial adapter that works at 3.3 V, with a DTR pin, and a 100 nF capacitor for DTR ("The
+  capacitor" says why): the Notduino's serial header has none. If the adapter has a
   switch or a jumper for 3.3 V and 5 V, set it to 3.3 V: a pin of the chip may not see more than its
   supply plus 0.5 V [5].
 - Jumper wires, USB cables for the adapter, the amplifier and the oscilloscope, and a USB hub for
@@ -475,6 +587,8 @@ macOS two can, and then each may get only part of what the chip sends.
 
 #### Let Python reach the oscilloscope
 
+- spa.py and cpa.py set up the oscilloscope themselves, but leave two settings of its trigger menu
+  alone: keep Coupling at DC and Noise Reject at Off, as in the second photo of "The bench".
 - Over USB on Windows, the oscilloscope needs the WinUSB driver, which takes the place of the driver
   that NI-VISA (National Instruments' software for instruments) uses. Zadig [11] installs it. Pick
   the oscilloscope in its list by its USB ID, the two numbers a USB device gives for its maker and
@@ -593,9 +707,8 @@ spa.py does all the steps above:
 
 1. It finds the oscilloscope, resets the chip and waits for its `password` line.
 2. It sets up the oscilloscope: channel 1 at 0.2 V per division, with its 20 MHz bandwidth limit
-   on (a filter that weakens what is faster than 20 MHz), 14,000 samples at 500 MSa/s from 4 µs
-   before the trigger to 24 µs after it, and the trigger on EXT, rising, at 0.15 V. It centers the
-   offset on a few captures of the target.
+   on, 14,000 samples at 500 MSa/s from 4 µs before the trigger to 24 µs after it, and the trigger
+   on EXT, rising, at 0.15 V. It centers the offset on a few captures of the target.
 3. For each position it captures the reference and the 36 candidates, M times each (M is 1 to
    start with). It lines up each capture, averages the M captures of each attempt, filters the
    average and gives each candidate its score over 8 µs.
@@ -609,9 +722,8 @@ filter, and `--save FILE` keeps the averaged traces of each position in a new Nu
 
 ## CPA: an AES key from many power traces
 
-CPA means Correlation Power Analysis. Eric Brier, Christophe Clavier and Francis Olivier described
-it in 2004 [13], and compared it with the Differential Power Analysis of Kocher, Jaffe and Jun [3],
-which also works with statistics over many captures. In the SPA lesson the path of the code gave the
+Eric Brier, Christophe Clavier and Francis Olivier described CPA in 2004 [13], and compared it
+with the DPA of Kocher, Jaffe and Jun [3]. In the SPA lesson the path of the code gave the
 password away. Our AES code encrypts with the same instructions whatever the key and the plaintext
 are, so its path gives nothing away. What the key changes is the data the chip moves, and the data
 changes the chip's current a little: too little to read in one capture. So we capture the chip
@@ -780,7 +892,9 @@ Byte 1 leaks least: with all 1,000 captures, its right guess reaches 0.33, and t
 
 ### How many captures
 
-cpa.py runs the attack every 50 captures. It stops as soon as the key it found encrypts the first
+In our runs, with cpa.py's alignment and filter, the whole key took from 100 to 850 captures, a few
+hundred most of the time, depending on luck and on the noise. After every 50 new captures, cpa.py
+runs the attack on all the captures so far. It stops as soon as the key it found encrypts the first
 plaintext to the ciphertext the chip answered: if that works, the key is right, and nobody had to
 know it in advance.
 
@@ -795,22 +909,50 @@ were right with the LED off.
 
 For the whole key, cpa.py needed a median of 250 captures with the LED off, from 100 to 550
 depending on the order. The second set needed 300, from 150 to 850, and the set with the LED
-blinking 250, from 150 to 450: these medians do not rank the conditions. In both bench runs of "Run
-the CPA yourself", byte 1 was the last to come out: at 200 captures with the LED off, and at 650
-with the LED blinking. The 20 orders shuffle the same 1,000 captures, so they share that set's
-noise: a new run brings new noise and can need more, as the run with the LED blinking did.
+blinking 250, from 150 to 450. So these medians cannot say whether the LED slows the attack: the
+two sets with the LED off differ from each other as much as from the set with the LED blinking. In
+both bench runs of "Run the CPA yourself", byte 1, the second byte (they are counted from 0), was
+the last to come out: at 200 captures with the LED off, and at 650 with the LED blinking. The 20
+orders shuffle the same 1,000 captures, so they share that set's noise: a new run brings new noise
+and can need more, as the bench run with the LED blinking did, 650 against the 450 of the worst
+order.
 
 The LED's noise is mostly slow, and the filter takes most of it away (see "The filter" in the SPA
-lesson): with the LED blinking, the median capture was 38.5 mV rms away from the average before the
-filter and 27.6 mV after it, against 22.4 mV and 21.1 mV with the LED off. The dashed lines are the
-first set with the LED off and the set with the LED blinking, as they came, with `--raw`, which
-leaves out both the alignment and the filter. With the LED blinking, the median went up to
-350 captures, from 200 to 950, and at 100 captures only about 9 bytes were right instead of 14. With
-the LED off, the alignment and the filter helped less: the first set needed a median of 250 against
-300 with `--raw`, and the second 300 against 300. At 250 MSa/s a sample is 4 ns. To line up, the
-captures moved by up to 4.9 ns to 6.6 ns in the three sets. The trigger edge falling between two
-samples explains a shift of up to one sample, 4 ns (see "Lining up the captures"); we have not
-measured where the rest comes from.
+lesson). With the LED blinking, a typical capture, the median one, was 38.5 mV rms away from the
+average before the filter and 27.6 mV after it, against 22.4 mV and 21.1 mV with the LED off. The
+dashed lines are the first set with the LED off and the set with the LED blinking, as they came,
+with `--raw`, which leaves out both the alignment and the filter. With the LED blinking, the median
+went up to 350 captures, from 200 to 950, and at 100 captures only about 9 bytes were right instead
+of 14. With the LED off, the alignment and the filter helped less: the first set needed a median of
+250 against 300 with `--raw`, and the second 300 against 300. So they help most when the LED
+blinks. At 250 MSa/s a sample is 4 ns. To line up, the captures moved by up to 6.3 ns in the first
+set with the LED off, 4.9 ns in the second and 6.6 ns with the LED blinking. The trigger edge
+falling between two samples explains a shift of up to one sample, 4 ns (see "Lining up the
+captures"); we have not measured where the rest comes from.
+
+### The place of the right guess
+
+To follow an attack while the captures add up, sort the 256 guesses of a key byte by their largest
+|r|, from the largest down, and find the place of the right one, counted from 0: the number of
+guesses ahead of it. That place is the partial guessing entropy, PGE, partial because it looks at
+one byte, a part of the key; we count it as ChipWhisperer's analyzer does [21]. Its name comes from
+the guessing entropy, which J. L. Massey defined in 1994 [23] and Standaert, Malkin and Yung use to
+rate side-channel attacks: the average number of key candidates still to try after an attack [22].
+A PGE of 0 means the guess with the largest |r| is the right one, and that is when a byte counts as
+right in the figure above. Only someone who knows the key can work it out, so it is for studying an
+attack: cpa.py does not know the key, and checks the whole key with a plaintext and its ciphertext
+instead.
+
+![The place of the right guess](docs/img/cpa_7_pge.png)
+
+The figure follows the 16 key bytes in the first set with the LED off and in the set with the LED
+blinking, with the captures in the order they were taken. We worked the places out every 10
+captures up to 100, every 25 up to 200 and every 50 up to 1,000. With 10 captures the right guesses
+are anywhere in the list: their places average 78 with the LED off, already below the 127.5 that
+random guesses would average (halfway between places 0 and 255), and 130 with the LED blinking.
+With few captures a place jumps around by chance, then the places fall. Byte 1 is the slowest in
+both sets. With the LED off it is at 0 from 175 captures on. With the LED blinking it reaches 0 at
+175, slips back to place 3 at 250, barely visible in the figure, and is at 0 again from 300 on.
 
 ### Run the CPA yourself
 
@@ -928,8 +1070,9 @@ capture in progress. `venv\Scripts\python cpa.py --help` lists the others.
    LNCS 1666, Springer, 1999, pp. 388-397. https://doi.org/10.1007/3-540-48405-1_25
 4. Siglent, SDS1000X-E series digital oscilloscopes.
    https://www.siglent.com/int/products-overview/sds1000x-e/
-5. Microchip, "ATmega48A/PA/88A/PA/168A/PA/328/P Data Sheet", DS40002061B, 2020: the instruction
-   set summary. https://www.microchip.com/en-us/product/ATmega328P
+5. Microchip, "ATmega48A/PA/88A/PA/168A/PA/328/P Data Sheet", DS40002061B, 2020: the overview, the
+   crystal oscillator, the absolute maximum ratings and the instruction set summary.
+   https://www.microchip.com/en-us/product/ATmega328P
 6. Bus Pirate, "Hardware Design, 6 REV 2" and the command reference.
    https://docs.buspirate.com/docs/hardware/bp6rev2/hardware/ and
    https://docs.buspirate.com/docs/command-reference/
@@ -962,12 +1105,22 @@ capture in progress. `venv\Scripts\python cpa.py --help` lists the others.
     https://www.minicircuits.com/pdfs/T1-1T-X65+.pdf
 19. T. Fischl, USBasp, and its Readme.
     https://www.fischl.de/usbasp/ and https://www.fischl.de/usbasp/Readme.txt
+20. P. Kocher, J. Jaffe, B. Jun, P. Rohatgi, "Introduction to differential power analysis",
+    Journal of Cryptographic Engineering 1(1), 2011, pp. 5-27, open access, section 2.
+    https://doi.org/10.1007/s13389-011-0006-y (a copy is in [stuff/](stuff/))
+21. NewAE Technology, ChipWhisperer, software/chipwhisperer/analyzer/cpa.py: _pge() and
+    _calc_sort_and_rank().
+    https://github.com/newaetech/chipwhisperer/blob/94ce5abf010ba276d879042601c2e3ca133a5be0/software/chipwhisperer/analyzer/cpa.py
+22. F.-X. Standaert, T. G. Malkin, M. Yung, "A Unified Framework for the Analysis of Side-Channel
+    Key Recovery Attacks", Advances in Cryptology, EUROCRYPT 2009, LNCS 5479, Springer, 2009,
+    pp. 443-461, section 3.1. https://doi.org/10.1007/978-3-642-01001-9_26 (extended version:
+    https://eprint.iacr.org/2006/139)
+23. J. L. Massey, "Guessing and Entropy", Proceedings of the 1994 IEEE International Symposium on
+    Information Theory, Trondheim, Norway, June 1994, p. 204.
+    https://doi.org/10.1109/ISIT.1994.394764
 
 To read more:
 
-- P. Kocher, J. Jaffe, B. Jun, P. Rohatgi, "Introduction to differential power analysis",
-  Journal of Cryptographic Engineering 1(1), 2011, pp. 5-27, open access.
-  https://doi.org/10.1007/s13389-011-0006-y (a copy is in [stuff/](stuff/))
 - S. Mangard, E. Oswald, T. Popp, "Power Analysis Attacks: Revealing the Secrets of Smart
   Cards", Springer, 2007: chapter 5 for SPA, chapter 3 for the power models and chapter 6 for
   CPA. https://doi.org/10.1007/978-0-387-38162-6
