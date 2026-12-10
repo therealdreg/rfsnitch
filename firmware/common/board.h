@@ -95,6 +95,25 @@ static inline void uart_puts(const char *s)
         uart_tx(*s++);
 }
 
+/* Reads a line into buf: it ends at \r or \n, empty lines are skipped, NUL bytes are dropped,
+   the first size - 1 characters are kept and nothing is echoed. */
+static inline void read_line(char *buf, uint8_t size)
+{
+    uint8_t n = 0;
+
+    for (;;) {
+        char c = uart_rx();
+
+        if (c == '\r' || c == '\n') {
+            if (n > 0)
+                break;
+        } else if (c != '\0' && n < size - 1) {
+            buf[n++] = c;
+        }
+    }
+    buf[n] = '\0';
+}
+
 /* The scope starts its capture on the rising edge. The pulse is the same width every time, so
    it tells nothing about the data. */
 static inline void trigger_pulse(void)

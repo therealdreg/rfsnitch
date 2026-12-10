@@ -28,9 +28,9 @@ SOFTWARE.
 */
 
 /* The target of the SPA lesson: a password check that stops at the first wrong character.
-   Over the UART at 38400 8N1 it prints "password" once and then "pw: ". It reads a line,
-   answers "OK" or "FAIL" and prints "pw: " again. A line ends at \r or \n, empty lines are
-   skipped, NUL bytes are dropped, the first 31 characters are kept and nothing is echoed. */
+   Over the UART at 38400 8N1 it prints "password" once and then "pw: ". It reads a line
+   (read_line() in board.h, the first 31 characters kept), answers "OK" or "FAIL" and prints
+   "pw: " again. */
 
 /* Before the headers, so that no macro of theirs can change the password's spelling. */
 #ifndef PASSWORD
@@ -53,23 +53,6 @@ _Static_assert(sizeof(password) >= 3 && sizeof(password) <= 17, "PASSWORD: 2 to 
 
 static char attempt[32];
 
-static void read_line(void)
-{
-    uint8_t n = 0;
-
-    for (;;) {
-        char c = uart_rx();
-
-        if (c == '\r' || c == '\n') {
-            if (n > 0)
-                break;
-        } else if (c != '\0' && n < sizeof(attempt) - 1) {
-            attempt[n++] = c;
-        }
-    }
-    attempt[n] = '\0';
-}
-
 /* Counts the characters that match, from the first one, and stops at the first that does not.
    The more characters are right, the longer it runs: that is what the power trace shows. */
 static uint8_t password_ok(void)
@@ -89,7 +72,7 @@ int main(void)
     uart_puts("password\n");
     for (;;) {
         uart_puts("pw: ");
-        read_line();
+        read_line(attempt, sizeof(attempt));
         trigger_pulse();
         /* Keeps the compiler from moving the check before the trigger. */
         __asm__ __volatile__("" ::: "memory");

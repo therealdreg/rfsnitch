@@ -29,19 +29,24 @@
 
 Copy this file to <vendor>_<family>.py in this folder, rename the class, fill in each method,
 import the class in __init__.py and add it to DRIVERS there, then try it on the target with
-spa.py.
+spa.py and cpa.py.
 
-What spa.py needs from a driver:
+What spa.py and cpa.py need from a driver:
 
 - MATCH, so that open_scope() picks the driver for the scope's *IDN? reply, and USB_VIDS, so
   that --scope auto asks the scope over USB.
-- configure(settings) with SETTINGS, at the top of rfsnitch/spa.py: one channel, DC at 1 Mohm,
-  the 20 MHz bandwidth limit, a 1X probe, 2 us/div, 14000 points, the trigger on the EXT input
-  on a rising edge, and the record from 4 us before the trigger to 24 us after it, where the
-  16th character of a password shows at 8 MHz. --channel, --volts-per-div, --trigger-level and
-  the offset change the rest. A scope that lacks one of these (no 20 MHz limit, no EXT input,
-  another number of divisions on its screen) needs SETTINGS changed there, with the record still
-  starting before the trigger and reaching 24 us after it.
+- configure(settings) with SETTINGS, at the top of rfsnitch/spa.py and rfsnitch/cpa.py: one
+  channel, DC at 1 Mohm, the 20 MHz bandwidth limit, a 1X probe, 14000 points and the trigger
+  on the EXT input on a rising edge. spa.py takes 2 us/div and the record from 4 us before the
+  trigger to 24 us after it, where the 16th character of a password shows at 8 MHz. cpa.py
+  takes 5 us/div and the record from 5 us before the trigger to 65 us after it: at 8 MHz the
+  first round's 16 S-box loads end about 44 us after the trigger, and most bytes leak more
+  later, when the chip stores them and MixColumns reads them again. --channel,
+  --volts-per-div, --trigger-level and the offset change the rest. A scope that lacks one of
+  these (no 20 MHz limit, no EXT input, another number of divisions on its screen) needs
+  SETTINGS changed there, with the record still starting before the trigger and reaching 24 us
+  (spa.py) or 65 us (cpa.py) after it. Cut at 44 us, our bench's captures gave no AES key in
+  1000 traces.
 - arm(), wait(timeout) and read(), in that order for each capture: the target works between
   arm() and wait().
 - code_range(): the lowest and highest code, where a sample is clipped.
@@ -59,7 +64,9 @@ What went wrong on the first scope, and is worth checking on yours (siglent_sdsx
 - A query the scope does not know may never answer: never wait for a reply you have not seen
   come.
 - A reply can round what the scope took (the X-E gives three significant digits).
-- The points of a trace can differ from the memory depth asked for.
+- The points of a trace can differ from the memory depth asked for: at 5 us/div the X-E gives
+  17,500 points at 250 MSa/s for 14000. read() returns the points it got, and the attacks take
+  the number of points and the sample interval from each trace.
 - The sign of the trigger delay differs between makers: check where the trigger lands.
 - The codes can stop short of what their type holds (the X-E's at -125 and +124).
 """

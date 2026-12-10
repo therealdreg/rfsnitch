@@ -28,6 +28,7 @@
 """rfsnitch: power analysis of a chip through an RF transformer across its supply shunt.
 
 The scope drivers are in rfsnitch.scopes, the chips under attack in rfsnitch.targets, and each
-attack in its own module: rfsnitch.spa.
+attack in its own module, rfsnitch.spa and rfsnitch.cpa, with what they share in
+rfsnitch.traces.
 """
 __version__ = '0.1.0'

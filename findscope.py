@@ -25,7 +25,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-"""Find the scope as spa.py --scope auto does, and say how it was found.
+"""Find the scope as spa.py and cpa.py --scope auto do, and say how it was found.
 
   python findscope.py
   python findscope.py --lan 192.168.1.50

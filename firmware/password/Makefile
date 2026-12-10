@@ -26,12 +26,20 @@
 # SOFTWARE.
 
 # Builds password_8mhz.hex (3.3 V boards) and password_16mhz.hex (5 V boards) with avr-gcc 8 or
-# newer, every time; the shipped files come from avr-gcc 14.3.0. make PASSWORD=abc12 builds them
-# with another password: a-z and 0-9, 2 to 16 characters.
+# newer, every time; the shipped files come from avr-gcc 14.3.0 and AVR-LibC 2.2.1.
+# make PASSWORD=abc12 builds them with another password: a-z and 0-9, 2 to 16 characters.
 
 MCU = atmega328p
 PASSWORD = dr3gcl4
 CFLAGS = -mmcu=$(MCU) -O2 -Wall -Wextra -std=gnu11 -DPASSWORD=$(PASSWORD)
+
+# The C preprocessor spells PASSWORD into the firmware, so only these characters are safe in it.
+# left takes each of them out of PASSWORD in turn: what is left must be nothing.
+SAFE = a b c d e f g h i j k l m n o p q r s t u v w x y z 0 1 2 3 4 5 6 7 8 9
+left = $(if $(2),$(call left,$(subst $(firstword $(2)),,$(1)),$(wordlist 2,99,$(2))),$(1))
+ifneq ($(call left,$(PASSWORD),$(SAFE)),)
+$(error PASSWORD: 2 to 16 characters from a-z and 0-9)
+endif
 
 all:
 	avr-gcc $(CFLAGS) -DF_CPU=8000000UL -o password_8mhz.elf password.c

@@ -5,10 +5,11 @@ the chip's supply turns its current into a voltage, a small transformer passes t
 that voltage to an amplifier, and an oscilloscope records it. Everything here is for learning,
 one step at a time, with real measurements.
 
-Some of the ideas come from NewAE's ChipWhisperer project: our target board is their CW304
-Notduino [1], and their password bypass lab [2] attacks a password check like ours. The code and
-the firmware source here are our own, under the MIT license; the .hex files also hold AVR-LibC's
-start-up code, under its own license.
+Some of the ideas come from NewAE's ChipWhisperer project: our target board is their CW304 Notduino
+[1], their password bypass lab [2] attacks a password check like ours, and their CPA lab [12]
+attacks AES firmware as our CPA lesson does. The code and the firmware source here are our own,
+under the MIT license; the .hex files also hold AVR-LibC's start-up and watchdog code, under its own
+license.
 
 ## SPA: a password from the power trace
 
@@ -273,7 +274,7 @@ The chip also hands its answer to its serial port 10 ticks later for each right 
 the time of the answer can leak the password too. Kocher described timing attacks in 1996 [8].
 This lesson looks only at the power.
 
-### Run it yourself
+### Run the SPA yourself
 
 You need:
 
@@ -284,9 +285,9 @@ You need:
   is for a 5 V board at 16 MHz, such as an Arduino UNO with a shunt added; it has run only in a
   simulator so far.
 - The transformer across the shunt, and the amplifier.
-- An oscilloscope with an EXT trigger input. spa.py drives the Siglent SDS1202X-E, over USB or
-  the LAN. For another oscilloscope, [rfsnitch/scopes/template.py](rfsnitch/scopes/template.py)
-  says what a driver needs.
+- An oscilloscope with an EXT trigger input. spa.py and cpa.py drive the Siglent SDS1202X-E, over
+  USB or the LAN. For another oscilloscope,
+  [rfsnitch/scopes/template.py](rfsnitch/scopes/template.py) says what a driver needs.
 - A USB-serial adapter at the chip's voltage, with a DTR pin.
 - Python 3.11 to 3.15. We use 3.14.
 
@@ -358,10 +359,10 @@ python -m venv venv
 venv\Scripts\python -m pip install -r requirements.txt
 ```
 
-On Linux and macOS, `python3 -m venv venv` and then `venv/bin/python -m pip install -r
-requirements.txt` (Ubuntu needs `sudo apt install python3-venv` first). From here on, `python`
-means the Python in that venv: `venv\Scripts\python` on Windows, `venv/bin/python` on Linux and
-macOS.
+On Linux and macOS, `python3 -m venv venv` and then
+`venv/bin/python -m pip install -r requirements.txt` (Ubuntu needs `sudo apt install python3-venv`
+first). From here on, `python` means the Python in that venv: `venv\Scripts\python` on Windows,
+`venv/bin/python` on Linux and macOS.
 
 #### Let Python reach the oscilloscope
 
@@ -369,7 +370,7 @@ macOS.
   oscilloscope is not in its list, choose Options, List All Devices. WinUSB takes the place of the
   driver that NI-VISA uses; Device Manager switches back.
 - Over USB on Linux, a udev rule lets a normal user open it, and the dialout group the serial
-  port; spa.py prints both when it needs them.
+  port; spa.py and cpa.py print both when they need them.
 - Over the LAN, give its address: `--scope 192.168.1.50`, or put it in the `RFSNITCH_SCOPE_LAN`
   environment variable.
 
@@ -423,6 +424,284 @@ spa.py does all the steps above:
 filter, and `--save FILE` keeps the averaged traces of each position in a NumPy file.
 `python spa.py --help` lists the others.
 
+## CPA: an AES key from many power traces
+
+CPA means Correlation Power Analysis. Eric Brier, Christophe Clavier and Francis Olivier described
+it in 2004 [13], and compared it with the Differential Power Analysis of Kocher, Jaffe and Jun [3].
+In the SPA lesson the path of the code gave the password away. Our AES code encrypts with the same
+instructions whatever the key and the plaintext are, so its path gives nothing away. What the key
+changes is the data the chip moves, and the data changes the chip's current a little: too little to
+read in one capture. So we capture the chip encrypting many random messages, and let statistics find
+the key.
+
+In this lesson the chip encrypts with AES-128 and a key that the attack does not know, and we find
+all 16 bytes of the key, one byte at a time.
+
+### AES in a few lines
+
+AES-128 [14] turns a 16-byte message, the plaintext, into a 16-byte ciphertext, with a 16-byte key.
+It works on the 16 bytes in 10 rounds. Before round 1, AddRoundKey XORs each byte of the plaintext
+with the byte of the key in the same place. XOR (exclusive or) compares two bytes bit by bit: a bit
+of the result is 1 where the two bits differ. Round 1 starts with SubBytes, which replaces each byte
+with its entry in a fixed table of 256 bytes, the S-box. Then ShiftRows moves 12 of the 16 bytes to
+other places, MixColumns mixes them in groups of four, and AddRoundKey XORs in the next round key,
+16 bytes that AES makes from the key for each round. The other rounds repeat these steps, and the
+last one leaves out MixColumns.
+
+So after SubBytes, byte 0 of the chip's data is:
+
+```
+Sbox(plaintext[0] XOR key[0])
+```
+
+That value depends on one byte of the plaintext, which we choose, and one byte of the key. One byte
+has only 256 possible values, so we can try them all, one key byte at a time. The whole key has
+2^128 possible values, a number with 39 digits: far too many to try.
+
+### The firmware
+
+[firmware/aes/](firmware/aes/) has our own AES-128 in C, [aes128.c](firmware/aes/aes128.c), written
+to be read, and the program around it, [aes.c](firmware/aes/aes.c). It prints `aes` once, then
+`pt: `. Send it a line of 32 hexadecimal digits, the 16 bytes of a plaintext, and it answers with
+the ciphertext, also in 32 hexadecimal digits; it skips an empty line, and answers `ERR` to any
+other line. Just before it encrypts, it raises PC0 for 2.25 µs, the trigger, as the password
+firmware does. All the times in this lesson are for the 8 MHz build.
+
+Its S-box is the standard's table, its steps follow sections 5.1 and 5.2 of the standard [14], and
+it computes MixColumns the way the AES proposal shows for 8-bit processors [15]. We checked it
+against NIST's 284 known answer tests for AES-128 [16], the example in Appendix B of the standard,
+and 100,000 random keys and plaintexts against another AES library, PyCryptodome [17]: every answer
+was right. We also ran the .hex files in a cycle simulator, a program that executes the chip's
+instructions and counts every tick: 200 random plaintexts each, every ciphertext right, and every
+encryption of the 8 MHz build took the same 5,648 ticks from the trigger to the first byte of the
+answer.
+
+The key built into the firmware is `dr3gcl4-40c3-key`: 16 characters, so 16 bytes. The attack does
+not know it.
+
+### One capture of the encryption
+
+![One capture of the encryption](docs/img/cpa_1_one_capture.png)
+
+The oscilloscope records 70 µs, from 5 µs before the trigger to 65 µs after it: 17,500 samples, one
+every 4 ns. The whole encryption takes about 0.7 ms, but the attack only needs its start. The cycle
+simulator tells when each step runs: AddRoundKey reads the 16 key bytes from 7.75 µs to 28.6 µs, and
+SubBytes looks up the 16 bytes from 31 µs to 43.25 µs, one byte after another. The lower panel shows
+the lookups of bytes 0 to 5.
+
+One capture does not show which value the chip looked up. We need many captures, and a way to
+compare them with our guesses.
+
+### The power follows the data
+
+In the simplest model, each 1 bit the chip moves takes a little more current than a 0, so the
+current follows the number of 1 bits in a byte, its Hamming weight. 0x marks a byte written in
+hexadecimal: the Hamming weight of 0x00 is 0, that of 0x0F is 4, and that of 0xFF is 8. Brier et al.
+count the bits that change from an earlier value, the Hamming distance; counting the 1 bits is the
+case where that earlier value is 0 [13].
+
+![The power follows the data](docs/img/cpa_2_power_follows_data.png)
+
+Here we cheat once, to show the idea. We know the key, so for each of 1,000 captures we work out
+byte 0's S-box result and count its 1 bits. Each dot is one capture: its count of 1 bits, and the
+value of its trace at 31.53 µs, about four ticks after the chip looks up byte 0. The red line joins
+the average of each column: each 1 bit makes the dip about 20 mV deeper. Our traces are upside down,
+so more current makes a deeper dip.
+
+Around the average of their column, the dots spread with a standard deviation of 19.5 mV: the noise
+is as big as the difference one bit makes. That is why one capture cannot tell you the bits. As in
+the SPA lesson, noise that does not follow the data cancels out over many captures (see "Noise, and
+why we average"), and what follows the data stays.
+
+### Guess, predict, compare
+
+The attack does not know the key, so it guesses. For a guess of key byte 0, say 0x00, it predicts
+the 1 bits in each capture: the 1 bits of Sbox(plaintext[0] XOR 0x00). If the guess is right, the
+predictions are the real counts, and the traces follow them as in the figure above. If it is wrong,
+the predictions are other numbers, and the traces do not follow them.
+
+The correlation coefficient, r, measures how well two lists of numbers go up and down together: 1
+when their points lie on a rising straight line, -1 when they lie on a falling one, near 0 when the
+two lists have nothing to do with each other. Brier et al. call it the correlation factor [13]; it
+is better known as Pearson's correlation coefficient. The attack does not know when the chip handles
+byte 0, so cpa.py takes the correlation of the predictions with the traces at every one of the
+17,500 samples, for each of the 256 guesses.
+
+![The correlation of each guess](docs/img/cpa_3_correlation.png)
+
+The right guess, 0x64 (the letter "d"), reaches -0.82 at 31.53 µs. It is negative because our traces
+are upside down: more current makes a deeper dip. Right after the dip the trace swings back up, and
+there, at 31.60 µs, the right guess reaches +0.60. The sign changes from one moment to the next, so
+cpa.py looks at the size of the correlation, |r|; that way it also works with the transformer either
+way round. The right guess reaches -0.75 again at 50 µs, while MixColumns works on the column of
+four bytes that holds byte 0.
+
+The 255 wrong guesses (gray) stay within about 0.25 of zero. Part of that comes by chance: with
+1,000 captures and 17,500 samples, a wrong guess finds a little correlation somewhere. Part comes
+from other values the chip handles. Near 8 µs, where the chip XORs the plaintext byte with the key
+byte, the predictions of some wrong guesses resemble that XOR a little. Near 31 µs and 50 µs, where
+the right guess peaks, they resemble the right predictions a little (see "Why after the S-box").
+
+### The right guess stands out
+
+![The largest |r| of each guess](docs/img/cpa_4_guesses.png)
+
+For each guess cpa.py keeps the largest |r| anywhere in the capture, and picks the guess with the
+largest of all. For byte 0 that is 0x64, at 0.82; the best wrong guess, 0x90, reaches 0.25.
+
+### Why after the S-box
+
+The XOR before the S-box leaks even more: the 1 bits of plaintext[0] XOR key[0] reach |r| = 0.965 at
+8.53 µs. But for that value the guess with every bit flipped, 0x9b, predicts exactly 8 minus the
+right count, so its |r| is exactly the same, 0.965, and the attack cannot tell the two apart. Other
+guesses come close too: 0x30 reaches 0.937. The S-box scrambles its input: flip one bit of the input
+and, on average, about 4 of the 8 bits of the output change. So the predictions of a wrong guess
+hardly resemble the right ones: for any key, their correlation with the right ones is between -0.23
+and +0.19.
+
+### Every byte has its moment
+
+cpa.py does the same for each of the 16 key bytes: plaintext byte 1 for key byte 1, and so on.
+
+![Each byte leaks when the chip works on it](docs/img/cpa_5_each_byte.png)
+
+Each row is the correlation of the right guess of one byte, stretched to its own peak, which is
+written next to it: from 0.33 for byte 1 to 0.89 for byte 12. The marks come from the cycle
+simulator: when the chip looks up the byte in the S-box, when it stores the result in memory, and
+when MixColumns reads it again. Bytes 0, 4, 8 and 12 stay where they are in ShiftRows, so the chip
+stores them right after the lookup. It keeps the others in its registers until it stores them in
+their new places, from 43.5 µs to 46.25 µs. Six bytes peak within 0.3 µs after a mark. The others
+peak later, up to 6.5 µs after their last mark: the simulator marks only the loads and stores, and
+the chip also uses the values inside its registers. cpa.py takes whichever moment leaks most. That
+is why the capture goes on to 65 µs: cut at 44 µs, right after the lookups, the same captures gave
+no key, even all 1,000 of them, with six bytes still wrong.
+
+Byte 1 leaks least: with all 1,000 captures, its right guess reaches 0.33, and the best wrong guess
+0.26.
+
+### How many captures
+
+cpa.py runs the attack every 50 captures. It stops as soon as the key it found encrypts the first
+plaintext to the ciphertext the chip answered: if that works, the key is right, and nobody had to
+know it in advance.
+
+![How many captures it takes](docs/img/cpa_6_how_many.png)
+
+We captured three sets of 1,000, two with the LED off and one with it blinking at 100 kHz, and ran
+cpa.py's attack on each set in 20 random orders. Most bytes come out quickly: with 100 captures,
+about 15 of the 16 were right with the LED off. For the whole key, cpa.py needed a median of 250
+captures with the LED off, from 100 to 550 depending on the order. The second set needed 300, from
+150 to 850, and the set with the LED blinking 250, from 150 to 450. In both bench runs of "Run the
+CPA yourself", byte 1 was the last to come out: at 200 captures with the LED off, and at 650 with
+the LED blinking. A new run can need more than the random orders show, because they all reuse one
+set of captures.
+
+The LED's noise is mostly slow, and the filter takes most of it away (see "The filter" in the SPA
+lesson): with the LED blinking, the median capture was 38.5 mV rms away from the average before the
+filter and 27.6 mV after it, against 22.4 mV and 21.1 mV with the LED off. With `--raw`, which
+leaves out both the alignment and the filter, the set with the LED blinking needed a median of 350
+captures, from 200 to 950, and at 100 captures only about 9 bytes were right instead of 14. With the
+LED off, the alignment and the filter helped less: a median of 250 and 300 against 300 and 300 with
+`--raw`. At 250 MSa/s a sample is 4 ns, and to line up, the captures moved by up to 4.9 ns to 6.6 ns
+in the three sets: more than a sample (see "Lining up the captures").
+
+### Run the CPA yourself
+
+Get the code, wire the board, install the Python packages and let Python reach the oscilloscope as
+in "Run the SPA yourself". Then:
+
+#### Load the firmware
+
+The two builds are ready in [firmware/aes/](firmware/aes/), with the key `dr3gcl4-40c3-key`:
+`aes_8mhz.hex` and `aes_16mhz.hex`. As with the password firmware, they also hold AVR-LibC's
+start-up and watchdog code, under its own license. With the Arduino bootloader, in `firmware/aes/`:
+
+```
+avrdude -c arduino -P COM5 -b 57600 -p m328p -D -U flash:w:aes_8mhz.hex:i
+```
+
+On an Arduino UNO, load `aes_16mhz.hex` at 115200 instead. The 16 MHz build has run only in the
+cycle simulator so far. Without a bootloader, use the USBasp command of "Run the SPA yourself", with
+`aes_8mhz.hex` in place of `password_8mhz.hex`: it writes the fuses too.
+
+To build them yourself, in `firmware/aes/`, `make` writes both .hex files again, and
+`make KEY=abcdefghij012345` builds them with another key, of 16 characters from `a` to `z`, `0` to
+`9` and `-`. Without make, run these four lines there, with your key in place of `dr3gcl4-40c3-key`:
+
+```
+avr-gcc -mmcu=atmega328p -O2 -Wall -Wextra -std=gnu11 -DKEY=dr3gcl4-40c3-key -DF_CPU=8000000UL -o aes_8mhz.elf aes.c aes128.c
+avr-objcopy -O ihex -R .eeprom aes_8mhz.elf aes_8mhz.hex
+avr-gcc -mmcu=atmega328p -O2 -Wall -Wextra -std=gnu11 -DKEY=dr3gcl4-40c3-key -DF_CPU=16000000UL -o aes_16mhz.elf aes.c aes128.c
+avr-objcopy -O ihex -R .eeprom aes_16mhz.elf aes_16mhz.hex
+```
+
+The chip talks at 38400 baud, 8N1. It prints `aes` once, then `pt: `. Type 32 hexadecimal digits
+and press Enter (nothing shows while you type), and it answers the ciphertext. With the key
+above, 32 zeros give `b55522f3dd5d9d20324cd8b80f508af8`.
+
+#### Run the attack
+
+```
+python cpa.py --port COM5
+```
+
+This is a real run on the bench above, with the LED off. cpa.py calls each capture a trace:
+
+```
+scope: Siglent Technologies SDS1202X-E over USB (USB0::62701::60986::<serial number>::0::INSTR)
+auto offset, probe at +0 V: -0.952 to +0.464 V (-0.872 to +0.424 V at 0.05 and 99.95 %), the larger peaks negative, 3.1 times the others
+auto offset: +0.2 V, the window -1.200 to +0.792 V
+50 traces: 6481335763c98f2d343c63332d816579 does not check out, 8 s
+100 traces: 642d3367636c342d343063332d6b6579 does not check out, 17 s
+150 traces: 642d3367636c342d343063332d6b6579 does not check out, 25 s
+200 traces: 64723367636c342d343063332d6b6579 checks out, 33 s
+byte  guess  peak |r|  best wrong  at (us)
+   0     64     0.824       0.400    31.53
+   1     72     0.400       0.387    37.80
+   2     33     0.603       0.375    64.66
+   3     67     0.595       0.416    62.03
+   4     63     0.750       0.397    55.89
+   5     6c     0.660       0.383    49.90
+   6     34     0.451       0.360    36.78
+   7     2d     0.610       0.361    64.52
+   8     34     0.780       0.381    38.04
+   9     30     0.627       0.362    58.02
+  10     63     0.813       0.402    51.54
+  11     33     0.692       0.343    47.01
+  12     2d     0.891       0.360    41.27
+  13     6b     0.486       0.371    44.14
+  14     65     0.808       0.357    59.66
+  15     79     0.908       0.378    46.52
+key: 64723367636c342d343063332d6b6579
+key as text: dr3gcl4-40c3-key
+found with 200 traces in 33 s
+alignment: the captures moved up to 9.48 ns, with a standard deviation of 2.18 ns
+```
+
+Each line that starts with a number of traces is one attack: the key it found, and whether that key
+encrypts the first plaintext to the ciphertext the chip sent. The table gives, for each byte of the
+key, the guess, its largest |r|, the largest |r| of the 255 wrong guesses, and when the peak came.
+With 200 traces, chance gives the wrong guesses more correlation than with 1,000: up to 0.34 to 0.42
+here. The key bytes are the characters of `dr3gcl4-40c3-key`: 0x64 is "d", 0x72 is "r", and so on.
+With the LED blinking at 100 kHz, the next run found the key with 650 traces, in 110 s.
+
+cpa.py does all the steps above:
+
+1. It finds the oscilloscope, resets the chip and waits for its `aes` line.
+2. It sets up the oscilloscope: channel 1 at 0.2 V per division, 20 MHz bandwidth limit, 5 µs per
+   division and 14,000 points, which the SDS1202X-E gives as 17,500 samples at 250 MSa/s, from 5 µs
+   before the trigger to 65 µs after it. The trigger is on EXT, rising, at 0.15 V. It centers the
+   offset on a few captures of the target.
+3. It sends a new random plaintext for each capture, and keeps the trace with its plaintext and the
+   chip's ciphertext. It lines up each capture with the first one and filters it.
+4. Every 50 captures it runs the attack on all the captures so far, and stops as soon as the key
+   checks out, or at 1,000 captures.
+
+`--traces N` uses at most N traces, `--every N` runs the attack every N traces, `--raw` leaves out
+the alignment and the filter, `--save FILE` keeps the traces in a NumPy file, and `--load FILE` runs
+the attack again on such a file, with no oscilloscope or chip. `python cpa.py --help` lists the
+others.
+
 ## References
 
 1. NewAE Technology, "CW304 Notduino Target", ChipWhisperer documentation.
@@ -447,13 +726,32 @@ filter, and `--save FILE` keeps the averaged traces of each position in a NumPy 
 9. AVRDUDE. https://github.com/avrdudes/avrdude
 10. GCC (avr-gcc) and AVR-LibC. https://gcc.gnu.org/ and https://github.com/avrdudes/avr-libc
 11. Zadig. https://zadig.akeo.ie/
+12. NewAE Technology, "SCA101 Part 4, Topic 2: CPA on Firmware Implementation of AES",
+    chipwhisperer-jupyter.
+    https://github.com/newaetech/chipwhisperer-jupyter/blob/main/courses/sca101/Lab%204_2%20-%20CPA%20on%20Firmware%20Implementation%20of%20AES%20(MAIN).ipynb
+13. E. Brier, C. Clavier, F. Olivier, "Correlation Power Analysis with a Leakage Model",
+    Cryptographic Hardware and Embedded Systems, CHES 2004, LNCS 3156, Springer, 2004,
+    pp. 16-29. https://doi.org/10.1007/978-3-540-28632-5_2
+14. National Institute of Standards and Technology, "Advanced Encryption Standard (AES)", FIPS
+    197-upd1, 2001, updated May 9, 2023. https://doi.org/10.6028/NIST.FIPS.197-upd1 (a copy is
+    in [stuff/](stuff/))
+15. J. Daemen, V. Rijmen, "AES Proposal: Rijndael", document version 2, AES algorithm submission,
+    September 1999, section 5.1.
+    https://csrc.nist.gov/csrc/media/projects/cryptographic-standards-and-guidelines/documents/aes-development/rijndael-ammended.pdf
+16. National Institute of Standards and Technology, Cryptographic Algorithm Validation Program:
+    L. E. Bassham III, "The Advanced Encryption Standard Algorithm Validation Suite (AESAVS)",
+    2002, and the AES Known Answer Test vectors, KAT_AES.zip.
+    https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program/block-ciphers
+17. PyCryptodome. https://www.pycryptodome.org/
 
 To read more:
 
 - P. Kocher, J. Jaffe, B. Jun, P. Rohatgi, "Introduction to differential power analysis",
   Journal of Cryptographic Engineering 1(1), 2011, pp. 5-27, open access.
-  https://doi.org/10.1007/s13389-011-0006-y
+  https://doi.org/10.1007/s13389-011-0006-y (a copy is in [stuff/](stuff/))
 - S. Mangard, E. Oswald, T. Popp, "Power Analysis Attacks: Revealing the Secrets of Smart
-  Cards", Springer, 2007, chapter 5. https://doi.org/10.1007/978-0-387-38162-6
+  Cards", Springer, 2007: chapter 5 for SPA, chapter 3 for the power models and chapter 6 for
+  CPA. https://doi.org/10.1007/978-0-387-38162-6
 
-spa.py is built on NumPy, PyVISA and PyVISA-py, PyUSB, libusb, libusb-package and pySerial.
+spa.py and cpa.py are built on NumPy, PyVISA and PyVISA-py, PyUSB, libusb, libusb-package and
+pySerial.

@@ -53,9 +53,9 @@ from .scopes import DRIVERS, IDN, driver_for
 PORTMAPPER = 111
 LAN_TIMEOUT = 1.5           # seconds for the TCP connection to port 111
 IDN_TIMEOUT = 5.0           # seconds to open a resource and for its *IDN?
-HINT = ('Is the scope on and its cable in? On the LAN, give its address: spa.py --scope, '
-        'findscope.py --lan or RFSNITCH_SCOPE_LAN. Over USB on Windows, the scope needs the '
-        'WinUSB driver.')
+HINT = ('Is the scope on and its cable in? On the LAN, give its address: spa.py or cpa.py '
+        '--scope, findscope.py --lan or RFSNITCH_SCOPE_LAN. Over USB on Windows, the scope '
+        'needs the WinUSB driver.')
 
 
 @dataclass
@@ -214,7 +214,8 @@ def find_scope(env=None, connect=None, open_transport=None, usb_resources=None):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description='Find the scope as spa.py --scope auto does.')
+    p = argparse.ArgumentParser(description='Find the scope as spa.py and cpa.py --scope auto '
+                                            'do.')
     p.add_argument('--lan', metavar='ADDRESSES',
                    help='the LAN addresses to try first, comma separated (by default those in '
                         'RFSNITCH_SCOPE_LAN)')

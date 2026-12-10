@@ -27,5 +27,6 @@
 
 """The chips under attack. A new target is a subclass of SerialTarget with its own banner,
 prompt and protocol."""
+from .aes import AesTarget  # noqa: F401
 from .password import PasswordTarget  # noqa: F401
 from .serial_target import SerialTarget  # noqa: F401

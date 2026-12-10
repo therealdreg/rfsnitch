@@ -28,7 +28,7 @@
 """What every scope driver provides, and the types it trades in.
 
 A driver is a subclass of Scope for one family of scopes. It gets an open transport and the
-scope's identity; template.py lists what spa.py needs from it.
+scope's identity; template.py lists what spa.py and cpa.py need from it.
 """
 import re
 from dataclasses import dataclass
