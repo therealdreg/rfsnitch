@@ -11,6 +11,27 @@ attacks AES firmware as our CPA lesson does. The code and the firmware source he
 under the MIT license; the .hex files also hold AVR-LibC's start-up and watchdog code, under its own
 license.
 
+## Words you will meet
+
+These come up all through the lessons:
+
+- Voltage is the electric push between two points, in volts (V): 1 mV is a thousandth of a volt.
+  Current is how much electricity flows, in amperes (A): 1 mA is a thousandth of an ampere.
+- A resistor holds back the current, and its size is in ohms (Ω). A shunt is a small resistor put in
+  a supply on purpose: the current through it makes a small voltage across it.
+- VCC is the plus side of a supply, 3.3 V on our board, and GND (ground) its minus side, 0 V.
+- A capacitor stores a little electric charge. It lets changes through and blocks a current that
+  stays steady, called DC (direct current). Its size is in farads: 1 µF is a thousand nF, and 1 nF
+  is a thousand pF.
+- Firmware is the program that runs inside a chip.
+- A pin of the chip is high when the chip puts its supply's voltage on it, and low at 0 V.
+- 1 µs is a millionth of a second, and 1 ns a thousandth of a µs. 1 MHz is a million times a second.
+- An oscilloscope draws a voltage against time. It measures the voltage many times a second, and
+  each measurement is a sample: 500 MSa/s means 500 million samples a second, one every 2 ns. Its
+  screen has a grid, and each square is a division: at 0.2 V per division, a square is 0.2 V tall.
+- A bit is a 0 or a 1, and a byte is 8 bits. Hexadecimal writes numbers with 16 digits, 0 to 9 and a
+  to f, so two of them write one byte. 0x marks a number written that way: 0x64 is 100.
+
 ## SPA: a password from the power trace
 
 SPA means Simple Power Analysis. Paul Kocher, Joshua Jaffe and Benjamin Jun described it in their
@@ -19,6 +40,10 @@ takes depends on a secret, the power trace can show that path, and so the secret
 
 In this lesson a chip checks a password, and we find the password one character at a time,
 without knowing it.
+
+The check stops at the first wrong character, so each right character keeps the chip busy a little
+longer: 1.25 µs on our chip. The power trace shows when the check stops. To see that we need clean
+captures, and the first sections show how we get them.
 
 ### The bench
 
@@ -30,26 +55,33 @@ without knowing it.
   <img src="docs/img/bench_lna.jpg" height="400" alt="The amplifier on the transformer">
 </p>
 
-- The oscilloscope, a Siglent SDS1202X-E [4]. Two signal cables go into its front: the
-   amplifier's output into channel 1, through the small black block (a 50 Ω terminator), and the
-   trigger probe into EXT. A USB cable at the back goes to the PC, which sets up the oscilloscope
-   and reads every capture. Its screen shows the trigger menu: it starts a capture when the
-   signal at EXT rises (Source EXT, Slope Rising).
-- The purple board is the target, a Notduino [1]. Its long black chip is an ATmega328P [5], with
-   an 8 MHz crystal next to it. It runs at 3.3 V and holds the password.
-- The transformer, with the shunt, a 10 Ω resistor, soldered to it. The red clip takes the
-   board's VCC to one end of the shunt, and the other end feeds the chip's VCC pin, so the current
-   into that pin goes through the shunt. On this bench the transformer is connected the other way
-   round, so all our traces come out upside down.
-- The small green board is the amplifier, an LNA (low noise amplifier). It sits on the
-   transformer's SMA connector and makes its tiny signal bigger: it is printed 32 dB, about 40
-   times in voltage. A USB-C cable powers it, and a thin cable takes its output to channel 1.
-- The black probe is the trigger. It goes from the chip's pin PC0 to the oscilloscope's EXT
-   input.
-- The colored wires go to a USB-serial adapter. The PC talks to the chip through it, and it
-   also powers the board at 3.3 V.
-- The box with the screen is a Bus Pirate 6 [6]. It switches the red LED on and off to add
-   noise (see "Noise, and why we average").
+- The oscilloscope, a Siglent SDS1202X-E [4]. Two signal cables go into its front: the amplifier's
+  output into channel 1, through the small black block (a 50 Ω terminator), and the trigger probe
+  into EXT. A USB cable at the back goes to the PC, which sets up the oscilloscope and reads every
+  capture. Its screen shows the trigger menu: it starts a capture when the signal at EXT rises
+  (Source EXT, Slope Rising). spa.py and cpa.py set channel 1, the time scale and the trigger
+  themselves, and turn channel 2 off. They leave two settings of that menu alone: keep Coupling at
+  DC and Noise Reject at Off, as in the second photo.
+- The purple board is the target, a Notduino [1]. Its long black chip is an ATmega328P [5], with an
+  8 MHz crystal next to it, the part that sets the speed of the chip's clock. It runs at 3.3 V and
+  holds the password.
+- The shunt is a 10 Ω resistor, and the pickup is our name for the transformer with its 100 nF
+  capacitor. On our board they plug in, so that they come out and go back. The red clip takes the
+  board's VCC to one end of the shunt, and the other end feeds the chip's VCC pin, so the current
+  into that pin goes through the shunt. On a board built from the kit, the shunt is R1 and the
+  pickup is soldered across it ("Run the SPA yourself" says how). On this bench the transformer is
+  connected the other way round, so all our traces come out upside down. Either way works: spa.py
+  compares traces with each other, and cpa.py looks at the size of the correlation.
+- The small green board is the amplifier, an LNA (low noise amplifier). Its input sits on the
+  transformer's SMA connector, a small round connector that screws on, and it makes the
+  transformer's tiny signal bigger: it is printed 32 dB, about 40 times in voltage. A USB-C cable
+  powers it, and a thin cable takes its output to channel 1.
+- The black probe is the trigger. It goes from the chip's pin PC0 to the oscilloscope's EXT input,
+  with its ground clip on GND.
+- The colored wires go to a USB-serial adapter. The PC talks to the chip through it, and it also
+  powers the board at 3.3 V.
+- The box with the screen is a Bus Pirate 6 [6]. It switches the red LED on and off to add noise.
+  The two are optional (see "Noise, and why we average").
 
 ### A power trace
 
@@ -72,20 +104,403 @@ shows as a dip. That changes nothing in this lesson: we only compare traces with
 The oscilloscope has to know when to record. Our firmware raises its pin PC0 for 2.25 µs (18 ticks
 at 8 MHz) just before it checks the password, the yellow band above. The probe takes that pin to the
 oscilloscope's EXT input, and the oscilloscope starts each capture on the rising edge. So time 0 is
-the same point of the program in every capture, and we can compare captures sample by sample. The
-oscilloscope also keeps the 4 µs before the edge.
+almost the same point of the program in every capture, and we can compare captures sample by
+sample ("Lining up the captures" deals with the "almost"). The oscilloscope also keeps the 4 µs
+before the edge.
 
 The pulse always has the same length, whatever you type, so it tells nothing by itself.
 
 ### Noise, and why we average
 
 A real bench is noisy. To show what noise does, we add some on purpose: a red LED that blinks
-100,000 times a second on the board's supply. Its long leg (the anode) goes to the board's VCC,
-before the shunt, and its short leg to pin IO7 of a Bus Pirate 6. When IO7 is low the LED is on,
-when IO7 is high it is off. The Bus Pirate's GND goes to the board's GND. The Bus Pirate 6 has a
-120 Ω series resistor on each IO pin [6], which limits the LED's current; with another tool, put
-about 120 Ω in series with the LED. In the Bus Pirate's terminal (firmware main branch @
-e348f3c):
+100,000 times a second on the board's supply. At that speed it looks lit all the time. Its long leg
+(the anode) goes to the board's VCC before the shunt, on the end the red clip holds, and its short
+leg to pin IO7 of a Bus Pirate 6. When IO7 is low the LED is on, when IO7 is high it is off. The Bus
+Pirate's GND goes to the board's GND. The Bus Pirate 6 has a 120 Ω series resistor on each IO pin
+[6], which limits the LED's current; with another tool, put about 120 Ω in series with the LED. The
+LED and the Bus Pirate are optional: "Add the noise" in "Run the SPA yourself" sets them up.
+
+![Noise: the LED on the same supply](docs/img/spa_2_noise.png)
+
+The top trace is the noisiest of 64 captures with the LED blinking. The middle one is the average of
+the 64. The bottom one is the top minus the middle: what is left is the noise. The top two look
+alike, because the noise is small next to the chip's bursts; the bottom one shows it alone. Every
+5 µs the noise steps up or down by about 45 mV at the oscilloscope: that is the LED switching.
+The LED and the chip share the board's supply, so the trace moves each time the LED switches.
+
+The LED does not know when the chip works, so its steps fall at a different place in each capture,
+while the chip's pattern stays at the same place. To average captures, we add them sample by sample
+and divide by how many there are. The chip's pattern is the same in every capture, so it stays as it
+is. The noise goes up in some captures and down in others at the same moment, so most of it cancels
+out: random noise added up 64 times grows only about √64 = 8 times, so the average keeps an eighth
+of it. We measure the noise as rms (root mean square), a kind of average size of the wiggles: square
+each sample of the noise, average the squares, and take the square root. Each capture with the LED
+was 32 mV to 37 mV rms away from the average, 13 mV to 24 mV with the LED off, and the noise left in
+the average of the 64 was about 4 mV rms.
+
+### The filter
+
+A frequency counts how many times a second something repeats. The LED blinks 100,000 times a
+second, so it steps every 5 µs and stays put in between: that is slow. The chip's bursts come
+8 million times a second, one every 125 ns, with faster wiggles inside each burst. So a filter can
+take away the slow part and keep the fast part. spa.py uses a high-pass filter, which lets the fast
+part through: it weakens what is slower than 0.5 MHz, anything that repeats less often than once
+every 2 µs, and takes away almost all of what is slower than 0.3 MHz:
+
+![The filter on the same capture](docs/img/spa_3_filter.png)
+
+The steps are gone. The short spikes at each switch are fast, so the filter keeps them. After
+the filter, each capture with the LED was 20 mV to 27 mV rms away from the average, instead of
+32 mV to 37 mV.
+
+### Lining up the captures
+
+The oscilloscope takes a sample every 2 ns, on its own clock. The trigger edge comes from the chip,
+so it can fall anywhere between two samples, and the chip's ticks fall at a slightly different place
+among the samples in every capture. In 64 captures of the same attempt, the shifts spread over
+2.3 ns, with a standard deviation of 0.6 ns. A standard deviation tells how much numbers spread
+around their average. On a steep edge of the trace, even a shift of 1 ns changes the value of a
+sample a lot, so captures that are not lined up blur their average.
+
+![The same edge in 16 captures](docs/img/spa_4_align.png)
+
+On the left, the same edge in 16 captures, as they came: they do not fall on top of each other.
+spa.py lines up every capture with the first one. It uses the 2 µs right after the trigger, where
+the chip runs the same instructions in every attempt. It slides the capture one sample at a time, up
+to 8 samples each way, keeps the shift where it matches the first capture best over those 2 µs, and
+refines that shift to a fraction of a sample. Then it slides the capture back, working out the
+values between two samples by drawing a straight line between them. On the right, the same
+16 captures after that. The median is the middle value once the numbers are sorted (with an even
+count, halfway between the two in the middle). Lined up, the median capture was 11.9 mV rms away
+from the average instead of 15.2 mV.
+
+A ChipWhisperer can take its samples in step with the target's clock. NewAE calls this capture
+synchronous to the target's clock, and says it helps attacks succeed at much lower sampling
+frequencies than a conventional oscilloscope [7]. With an ordinary oscilloscope, we line the
+captures up in software instead.
+
+From here on, every figure shows the captures the way spa.py uses them: lined up, averaged
+(16 captures for each attempt in the figures; spa.py starts with 1) and filtered.
+
+### The password check
+
+This is the part of the firmware that checks the password
+([firmware/password/password.c](firmware/password/password.c)):
+
+```c
+static uint8_t password_ok(void)
+{
+    uint8_t n = 0;
+
+    /* A loop for any password length, so that each right character takes the same time. */
+#pragma GCC unroll 1
+    while (n < sizeof(password) && attempt[n] == password[n])
+        n++;
+    return n == sizeof(password);
+}
+```
+
+It counts the characters that match, from the first one, and stops at the first one that does
+not. If the first character is wrong, it stops at once. If it is right, the loop goes round once
+more to look at the second one. Each round takes 10 ticks: two loads of 2 ticks each, a compare
+that skips one instruction (2 ticks), an add (`subi r24, 0xFF`, which subtracts 255: in a byte that
+is the same as adding 1) and a compare (1 tick each), and
+the jump back (2 ticks). The tick counts come from the datasheet's instruction set summary [5],
+and the instructions from the firmware itself: `avr-objdump -D -m avr5 password_8mhz.hex` lists
+them. At 8 MHz, 10 ticks are 1.25 µs.
+
+All the times in this lesson are for the 8 MHz build in this repository, made with avr-gcc
+14.3.0. The 16 MHz build has a 34-tick pulse (2.125 µs), its right and wrong attempts move apart at
+2.75 µs, and each right character adds 0.625 µs.
+
+`sizeof(password)` counts the zero that ends the text too, so the loop also checks that the attempt
+ends where the password does: only the whole password gets `OK`. The password is `dr3gcl4`. The
+attack does not know it.
+
+### A wrong and a right first character
+
+![A wrong and the right first character](docs/img/spa_5_two_attempts.png)
+
+Two attempts: "a" (wrong) and "d" (right). Here we use what we know of the password, to show the
+idea. Until about 3.4 µs the two lines almost match: the
+chip runs the same instructions. The small differences there come from the data: the character
+it loads, and what the attempt before left in a register (see "Each right character shows up
+later"). At 3.375 µs, 27 ticks after the trigger, the chip compares the first character with
+the password's. From the next tick, 3.5 µs, it runs different instructions: with "d" it goes
+round the loop again, and the lines move apart.
+
+### Try every candidate
+
+The password is made of `a` to `z` and `0` to `9`: 36 possible characters. For the first
+position we try all 36, and also a reference: an attempt that can never be right, "~", which is not
+one of the 36. Then we subtract the reference's trace from each candidate's trace, sample by
+sample:
+
+![Each candidate minus the reference](docs/img/spa_6_subtract.png)
+
+The 35 wrong candidates stop where the reference stops, so their difference stays near zero,
+with small bumps from the data. The right one, "d", does not.
+
+### A score for each candidate
+
+To let the computer choose, we give each candidate a score: how far its difference from the
+reference goes from zero, up or down, added up over 8 µs. The difference of "d" lasts about 6 µs,
+from 3.5 µs to about 9 µs in the figure above; after that, the two traces look the same again, and
+more samples would add only noise. For the first character the attack does not know yet where the
+difference starts, so spa.py adds up the 8 µs after the trigger, which hold most of it:
+
+![The score of each candidate, first character](docs/img/spa_7_scores_first.png)
+
+"d" scores 10.3 times the average wrong candidate: the figure divides each score by that average, so
+10.3 is a ratio. To decide, spa.py takes the scores of the other 35 candidates, their average and
+their standard deviation, and accepts the winner only when it stands more than 5 standard deviations
+above the average of the wrong ones (the dashed line), so that a lucky wrong candidate does not win.
+That count of standard deviations is the sigma that spa.py prints. If no candidate stands out that
+far, it averages twice as many captures and tries again, up to 256, and then stops with an error.
+
+### The next character
+
+Now we know the first character. For the second one the reference is "d~" and the candidates
+are "da" to "d9". The first character is right in all of them, so until the second check they
+all run the same instructions. spa.py adds up the score over the 8 µs from the point where the last
+right character showed up. It finds that point in the traces: the first sample from which the
+winner's difference stays more than 5 standard deviations above the other candidates' for one tick:
+
+![The score of each candidate, second character](docs/img/spa_8_scores_second.png)
+
+"dr" wins, at 11.3 times the average wrong one. We go on like this, one position at a time.
+
+### Each right character shows up later
+
+![Each right character](docs/img/spa_9_each_character.png)
+
+Each line is a right prefix minus its reference: "d" minus "~", "dr" minus "d~", and so on. Each
+line looks like the one above moved 1.25 µs later: one more round of the loop, 10 ticks. The black
+marks come from the code: 3.5 µs for the first character, plus 1.25 µs for each right character
+before. The bumps near 3 µs, the same in every line, come from the attempt before. When a check
+stops, a register, a small memory inside the chip, keeps the last byte it compared: the zero that
+ends the text after a right prefix such as "dr", and "~" after its reference "d~". In the next
+attempt the loop loads the first character into that register, and the current depends a little on
+how many 1 bits the register held before: the zero has none, "~" has six. We sent each attempt
+16 times in a row, so the attempt before was the same one. When the whole password is right, the
+chip answers `OK`, and the attack stops.
+
+### The answer leaks too
+
+The chip also hands its answer to its serial port 10 ticks later for each right character, so
+the time of the answer can leak the password too. Kocher described timing attacks in 1996 [8].
+This lesson looks only at the power.
+
+### Run the SPA yourself
+
+You need:
+
+- An ATmega328P board with a 10 Ω shunt in the chip's supply, like the Notduino above. NewAE's CW304
+  kit [1] comes with a 51 Ω shunt and no crystal: fit a 10 Ω resistor at R1, an 8 MHz crystal at Q1
+  with two 22 pF capacitors at C8 and C9, and put no jumper on JP2, JP8 or JP9. You solder these
+  parts, so you need a soldering iron and solder. A jumper is a small plastic cap that joins two
+  pins: on JP2 it would short the shunt or join the chip's supply to the board's SMA connectors, and
+  on JP8 and JP9 it would join the crystal to the board's 20-pin connector. The kit also has R5,
+  51 Ω, in the supply before the shunt. With the firmware running, pin 7 of the chip (the T.VCC test
+  point) should read 3.0 V or more: the chip can reset itself when its supply drops below 2.5 V to
+  2.9 V. If it reads less, put a wire in R5's place. Before you add the LED of "Add the noise", put
+  the wire there in any case: the LED's current goes through R5 too.
+- The pickup: a Mini-Circuits T1-1T-X65+ transformer [18], a 1:1 transformer for 0.08 MHz to
+  200 MHz, with a 100 nF C0G capacitor. A transformer has two coils, the primary and the secondary:
+  a changing current in the primary makes a voltage in the secondary, with no wire between them, and
+  1:1 means that voltage is as big as the one on the primary. The primary (pins 4 and 6; pin 6 is at
+  the index mark on the body) goes across the shunt, with the capacitor in series in one of its
+  legs, that is, one after the other, so the same current goes through both. The secondary goes to
+  an SMA connector: pin 3 to its center, pin 1 to its shell. Pins 2 and 5 stay unconnected. The
+  capacitor blocks DC: without it, the primary's winding, a fraction of an ohm, would carry most of
+  the chip's current around the 10 Ω shunt. C0G, also called NP0, is a ceramic whose value stays put
+  with temperature and time.
+- The amplifier: an LNA module for 10 kHz to 3 GHz with 32 dB of gain and SMA connectors. Ours takes
+  5 V from its USB-C socket. Power it from a USB hub that does not feed the USB-serial adapter, as
+  we do: on our bench, plugging it into the adapter's hub reset the chip 3 times in 6.
+- A coax cable (a wire inside a round shield) from the amplifier's SMA to the oscilloscope's input
+  connector, a BNC, and a 50 Ω feed-through terminator for channel 1: the amplifier is made for a
+  50 Ω load, and the oscilloscope's input is 1 MΩ.
+- An oscilloscope with an EXT trigger input, and a probe for the trigger. spa.py and cpa.py drive
+  the Siglent SDS1202X-E, over USB or the LAN (a local network); we have tried it on firmware 1.3.28
+  only. With another oscilloscope you write its driver in Python first:
+  [rfsnitch/scopes/template.py](rfsnitch/scopes/template.py) says what it needs.
+- A USB-serial adapter that works at 3.3 V, with a DTR pin, which the PC can switch to restart the
+  chip, and a 100 nF capacitor for DTR: the Notduino's serial header has none. If the adapter has a
+  switch or a jumper for 3.3 V and 5 V, set it to 3.3 V: a pin of the chip may not see more than its
+  supply plus 0.5 V [5].
+- Jumper wires, USB cables for the adapter, the amplifier and the oscilloscope, and a USB hub for
+  the amplifier that does not feed the USB-serial adapter.
+- Optional, for the noise: a Bus Pirate 6 [6] and a red LED.
+- Programs: Git (https://git-scm.com/), Python 3.11 to 3.15 (https://www.python.org/downloads/, we
+  use 3.14), avrdude [9] and, on Windows, Zadig [11]. To build the firmware yourself, avr-gcc and
+  AVR-LibC [10].
+
+We run it on Windows 11. The code is written for Linux and macOS too, but we have not run it on them
+yet. On Windows, type the commands below in PowerShell or the Command Prompt: Git Bash drops the
+backslashes of `venv\Scripts\python`.
+
+#### Get the code
+
+```
+git clone https://github.com/therealdreg/rfsnitch
+cd rfsnitch
+```
+
+Without Git, GitHub's Code button, Download ZIP, gives the same files: unzip it and go into its
+folder, `rfsnitch-main`. Every step below starts in that folder, the one with `requirements.txt` and
+`spa.py`, which we call the `rfsnitch` folder.
+
+#### Install the Python packages
+
+Check Python first: `python --version` must print 3.11 to 3.15. If Windows answers "Python was not
+found", use `py` in place of `python`: `py --version`, and `py -m venv venv` as the first line
+below. Then:
+
+```
+python -m venv venv
+venv\Scripts\python -m pip install -r requirements.txt
+```
+
+A venv is a folder with its own Python and packages, so this project changes nothing in your main
+Python. pip, Python's package installer, ends with `Successfully installed` and the names of the
+packages; a notice about a newer pip does no harm. On Linux and macOS, check that
+`python3 --version` prints 3.11 to 3.15, then run `python3 -m venv venv` and
+`venv/bin/python -m pip install -r requirements.txt` (Ubuntu needs `sudo apt install python3-venv`
+first). From here on, every command runs the Python in that venv: `venv\Scripts\python` on Windows,
+`venv/bin/python` on Linux and macOS.
+
+#### Wire it
+
+Wire everything with all the USB cables unplugged. On the Notduino, the pins come from its schematic
+[1]:
+
+| From | To |
+|---|---|
+| The trigger probe's tip, with the probe in the oscilloscope's EXT input | PC0: the pin marked 0 on JP3, or the T.TRIG test point (A0 on an Arduino) |
+| The trigger probe's ground clip | GND |
+| The USB-serial adapter's TX | JP4 pin 4, RXD, the chip's RX |
+| The adapter's RX | JP4 pin 3, TXD, the chip's TX |
+| The adapter's GND | JP4 pin 1, GND |
+| The adapter's DTR, through the 100 nF capacitor | JP4 pin 5, RST, the chip's RESET |
+| The adapter's 3.3 V, if it powers the board as on our bench | JP4 pin 2, 3V3 |
+| The pickup's primary, with its capacitor | Across the shunt, R1: JP2 pins 1 and 2 are its two ends |
+| The amplifier's input, RFin on ours | The transformer's SMA |
+| The amplifier's output, RFout on ours, by the coax cable | Channel 1, through the 50 Ω terminator |
+| The oscilloscope's USB port, at the back | The PC |
+
+TX sends and RX receives, so they cross. RESET restarts the chip, and spa.py and avrdude switch DTR
+to restart it. The trigger probe's ground clip is joined to the oscilloscope's ground: put it on GND
+only. Its 1X/10X switch can stay in either position (at 10X the probe divides the voltage by 10):
+both trigger at the level spa.py sets. Screw on both of the amplifier's cables before you plug in
+its USB-C, and never plug or unplug them while it has power: its seller forbids it.
+
+#### Load the firmware
+
+The two builds are ready in [firmware/password/](firmware/password/), with the password `dr3gcl4`:
+`password_8mhz.hex` for a chip at 3.3 V with an 8 MHz crystal, like ours, and `password_16mhz.hex`
+for a 5 V board at 16 MHz, such as an Arduino UNO with a shunt added. The 16 MHz build has run only
+in a simulator so far, and the steps here are for the Notduino. They also hold AVR-LibC's start-up
+and watchdog code, under its own license
+([firmware/AVR-LibC-LICENSE.txt](firmware/AVR-LibC-LICENSE.txt)).
+
+A bootloader is a small program kept in the chip that loads new firmware through the serial port. If
+the chip has the Arduino bootloader, avrdude [9] loads the firmware through the USB-serial adapter,
+which restarts the chip through DTR. On Windows, take the Windows x64 zip from avrdude's releases
+page (we used version 8.3), unzip it, and type the full path of its `avrdude.exe` in place of
+`avrdude` below, or add its folder to PATH, the list of folders where Windows looks for programs.
+COM5 is an example: put your adapter's port in its place. To find it on Windows, open Device
+Manager, Ports (COM & LPT), and unplug and plug in the adapter: the line that goes away and comes
+back is yours. On Linux it looks like `/dev/ttyUSB0`, on macOS like `/dev/cu.usbserial-XXXX`. From
+the `rfsnitch` folder:
+
+```
+cd firmware\password
+avrdude -c arduino -P COM5 -b 57600 -p m328p -D -U flash:w:password_8mhz.hex:i
+cd ..\..
+```
+
+On Linux and macOS the folders are `firmware/password` and `../..`. When it works, avrdude ends with
+`454 bytes of flash verified` and `Avrdude done.  Thank you.`. An
+`Error: programmer is not responding` line and a `Warning: attempt 1 of 10: not in sync` line
+before them do no harm. If it gives up after its 10 attempts, check the port, the wires and the DTR
+capacitor; if they are right, the chip may have no bootloader. On an Arduino UNO the line is
+`avrdude -c arduino -P COM5 -b 115200 -p m328p -D -U flash:w:password_16mhz.hex:i`.
+
+Without a bootloader, use an ISP (in-system programming) programmer such as a USBasp [19], wired to
+the board's ISP header (JP6 on the Notduino) as its own guide says. The USBasp's readme says that
+without a level converter it can program only 5 V boards, so let it power the board at 5 V through
+JP6, as we did: on its original design, the Power target jumper does that. Take the USB-serial
+adapter's wires off JP4 first, and put them back once the USBasp is off the board: through those
+wires the USBasp's 5 V would reach the adapter. Fuses are settings kept in the chip apart from the
+program, such as which clock it runs from.
+**This command writes the chip's fuses and erases the whole flash, a bootloader too**: lfuse 0xFF
+runs the chip from its crystal, so write it only with the crystal in place, and hfuse 0xD9 starts
+the chip at the firmware, with no bootloader.
+
+```
+avrdude -c usbasp -p m328p -B 125 -U efuse:w:0xFD:m -U hfuse:w:0xD9:m -U flash:w:password_8mhz.hex:i -U lfuse:w:0xFF:m
+```
+
+If avrdude says it cannot set the SCK period, the USBasp has an older firmware: close its slow clock
+jumper for a new chip.
+
+To build them yourself you need avr-gcc 8 or newer and AVR-LibC [10]. In `firmware/password/`,
+`make` writes both .hex files again, and `make PASSWORD=abc12` builds them with another password,
+of 2 to 16 characters from `a` to `z` and `0` to `9`. Without make, run these four lines there,
+with your password in place of `dr3gcl4`:
+
+```
+avr-gcc -mmcu=atmega328p -O2 -Wall -Wextra -std=gnu11 -DPASSWORD=dr3gcl4 -DF_CPU=8000000UL -o password_8mhz.elf password.c
+avr-objcopy -O ihex -R .eeprom password_8mhz.elf password_8mhz.hex
+avr-gcc -mmcu=atmega328p -O2 -Wall -Wextra -std=gnu11 -DPASSWORD=dr3gcl4 -DF_CPU=16000000UL -o password_16mhz.elf password.c
+avr-objcopy -O ihex -R .eeprom password_16mhz.elf password_16mhz.hex
+```
+
+#### Check the chip
+
+The chip talks at 38400 baud (bits a second), 8N1: 8 data bits, no parity bit and 1 stop bit. To
+check it, open the port in a serial terminal, a program that shows what the chip sends and sends
+what you type. pySerial, which the Python packages installed, has one:
+
+```
+venv\Scripts\python -m serial.tools.miniterm COM5 38400
+```
+
+Opening the port restarts the chip. Wait for it to print `password` and then `pw: `, about 2 s
+later: until then its bootloader reads what you type. Type a password and press Enter (nothing shows
+while you type), and it answers `OK` or `FAIL`. Ctrl+] closes the terminal. Close it before you run
+avrdude or spa.py: on Windows only one program at a time can open a serial port; on Linux and
+macOS two can, and then each may get only part of what the chip sends.
+
+#### Let Python reach the oscilloscope
+
+- Over USB on Windows, the oscilloscope needs the WinUSB driver, which takes the place of the driver
+  that NI-VISA (National Instruments' software for instruments) uses. Zadig [11] installs it. Pick
+  the oscilloscope in its list by its USB ID, the two numbers a USB device gives for its maker and
+  its model. spa.py and cpa.py look for F4EC or F4ED as the first one; ours reads F4ED EE3A, the
+  62701 and 60986 of the run below written in hexadecimal. If it is not in the list, choose Options,
+  List All Devices. Never pick another device, such as the keyboard or the USB-serial adapter:
+  WinUSB would replace that device's driver too, and the device would stop working until you put
+  its driver back in Device Manager.
+- Over USB on Linux, a udev rule (a file that tells Linux who may open a device) lets a normal user
+  open it, and the dialout group the serial port; spa.py and cpa.py print both when they need them.
+- Over the LAN, give its address, for example `--scope 192.168.1.50` to spa.py and cpa.py and
+  `--lan 192.168.1.50` to findscope.py, or put it in the `RFSNITCH_SCOPE_LAN` environment variable
+  (in PowerShell, `$env:RFSNITCH_SCOPE_LAN = "192.168.1.50"`). The PC and the oscilloscope must be
+  on the same network.
+
+`venv\Scripts\python findscope.py` says which oscilloscope it found and how, in a line like the
+first line of the run below. When it finds none, its message ends with what to check.
+
+#### Add the noise (optional)
+
+The LED adds the noise of "Noise, and why we average"; the run below found the password with the LED
+off. Wire the LED as that section says, plug the Bus Pirate 6 into the PC, and open its terminal in
+a serial terminal: it shows up as two serial ports, and its terminal is the one that answers when
+you press Enter. If it first asks about VT100 color mode, answer `n`. Then type the text after each
+`>` and press Enter: `m dio`, `W 3.3`, `G 7`, then `100kHz` and `50%` when it asks. The other lines
+are its answers. We used the Bus Pirate firmware of its main branch at commit e348f3c:
 
 ```console
 HiZ> m dio
@@ -126,264 +541,16 @@ Generate frequency: Enabled on IO7
 voltage there to work [6]. Leave VOUT unconnected. `G 7` makes IO7 switch at 100 kHz, high
 half of the time and low the other half. `g` stops it.
 
-![Noise: the LED on the same supply](docs/img/spa_2_noise.png)
-
-The top trace is the noisiest of 64 captures with the LED blinking. The middle one is the
-average of the 64. The bottom one is the top minus the middle: what is left is the noise. Every
-5 µs the noise steps up or down by about 45 mV at the oscilloscope: that is the LED switching.
-The LED and the chip share the board's supply, so the trace moves each time the LED switches.
-
-The LED does not know when the chip works, so its steps fall at a different place in each
-capture, while the chip's pattern stays at the same place. When we average many captures, the
-chip's pattern stays and the LED's steps cancel out. We measure the noise as rms, a kind of
-average size of the wiggles: each capture with the LED was 32 mV to 37 mV rms away from the
-average, 13 mV to 24 mV with the LED off, and the average of the 64 kept about 4 mV: averaging
-64 captures divides random noise by √64 = 8.
-
-### The filter
-
-The LED's steps are slow: one every 5 µs. The chip's bursts are fast: one every 125 ns, and
-faster inside each burst. So a filter can take away the slow part and keep the fast part.
-spa.py takes away almost everything slower than 0.5 MHz:
-
-![The filter on the same capture](docs/img/spa_3_filter.png)
-
-The steps are gone. The short spikes at each switch are fast, so the filter keeps them. After
-the filter, each capture with the LED was 20 mV to 27 mV rms away from the average, instead of
-32 mV to 37 mV.
-
-### Lining up the captures
-
-The chip and the oscilloscope each run on their own clock, so the chip's ticks fall at a
-slightly different place among the oscilloscope's samples, 2 ns apart, in every capture. In 64
-captures of the same attempt, the shifts spread over 2.3 ns, with a standard deviation of
-0.6 ns. A standard deviation tells how much numbers spread around their average.
-
-![The same edge in 16 captures](docs/img/spa_4_align.png)
-
-On the left, the same edge in 16 captures, as they came: they do not fall on top of each other.
-spa.py lines up every capture with the first one. It uses the 2 µs right after the trigger,
-where the chip runs the same instructions in every attempt, finds how far the capture is
-shifted, and slides it back, by a fraction of a sample when needed. On the right, the same 16
-captures after that. Lined up, the median capture was 11.9 mV rms away from the average instead
-of 15.2 mV.
-
-A ChipWhisperer can take its samples in step with the target's clock. NewAE calls this capture
-synchronous to the target's clock, and says it helps attacks succeed at much lower sampling
-frequencies than a conventional oscilloscope [7]. With an ordinary oscilloscope, we line the
-captures up in software instead.
-
-From here on, every figure shows the captures the way spa.py uses them: lined up, averaged and
-filtered.
-
-### The password check
-
-This is the part of the firmware that checks the password
-([firmware/password/password.c](firmware/password/password.c)):
-
-```c
-static uint8_t password_ok(void)
-{
-    uint8_t n = 0;
-
-    /* A loop for any password length, so that each right character takes the same time. */
-#pragma GCC unroll 1
-    while (n < sizeof(password) && attempt[n] == password[n])
-        n++;
-    return n == sizeof(password);
-}
-```
-
-It counts the characters that match, from the first one, and stops at the first one that does
-not. If the first character is wrong, it stops at once. If it is right, the loop goes round once
-more to look at the second one. Each round takes 10 ticks: two loads of 2 ticks each, a compare
-that skips one instruction (2 ticks), an add (`subi r24, 0xFF`) and a compare (1 tick each), and
-the jump back (2 ticks). The tick counts come from the datasheet's instruction set summary [5],
-and the instructions from the firmware itself: `avr-objdump -D -m avr5 password_8mhz.hex` lists
-them. At 8 MHz, 10 ticks are 1.25 µs.
-
-All the times in this lesson are for the 8 MHz build in this repository, made with avr-gcc
-14.3.0. The 16 MHz build has a 34-tick pulse (2.125 µs), its attempts part at 2.75 µs, and each
-right character adds 0.625 µs.
-
-The password is `dr3gcl4`. The attack does not know it.
-
-### A wrong and a right first character
-
-![A wrong and the right first character](docs/img/spa_5_two_attempts.png)
-
-Two attempts: "a" (wrong) and "d" (right). Until about 3.4 µs the two lines almost match: the
-chip runs the same instructions. The small differences there come from the data: the character
-it loads, and what the attempt before left in a register (see "Each right character shows up
-later"). At 3.375 µs, 27 ticks after the trigger, the chip compares the first character with
-the password's. From the next tick, 3.5 µs, it runs different instructions: with "d" it goes
-round the loop again, and the lines move apart.
-
-### Try every candidate
-
-The password is made of `a` to `z` and `0` to `9`: 36 possible characters. For the first
-position we try all 36, and also a reference: an attempt that can never be right, "~". Then we
-subtract the reference from each candidate:
-
-![Each candidate minus the reference](docs/img/spa_6_subtract.png)
-
-The 35 wrong candidates stop where the reference stops, so their difference stays near zero,
-with small bumps from the data. The right one, "d", does not.
-
-### A score for each candidate
-
-To let the computer choose, we give each candidate a score: the size of its difference from the
-reference, added up over 8 µs. The difference of "d" lasts about 6 µs, from 3.5 µs to about 9 µs
-in the figure above; after that, the right and the wrong candidates give the same trace again,
-and more samples would add only noise. For the first character, spa.py adds up the 8 µs after
-the trigger:
-
-![The score of each candidate, first character](docs/img/spa_7_scores_first.png)
-
-"d" scores 10.3 times the average wrong candidate. spa.py accepts the winner only when it stands
-more than 5 standard deviations above the others (the dashed line), so that a lucky wrong candidate
-does not win. If no candidate does, it averages twice as many captures and tries again, up to 256.
-
-### The next character
-
-Now we know the first character. For the second one the reference is "d~" and the candidates
-are "da" to "d9". The first character is right in all of them, so until the second check they
-all run the same instructions. spa.py adds up the score over the 8 µs from the point where the
-last right character showed up:
-
-![The score of each candidate, second character](docs/img/spa_8_scores_second.png)
-
-"dr" wins, at 11.3 times the average wrong one. We go on like this, one position at a time.
-
-### Each right character shows up later
-
-![Each right character](docs/img/spa_9_each_character.png)
-
-Each line is a right prefix minus its reference: "d" minus "~", "dr" minus "d~", and so on. Each
-line is the one above moved 1.250 µs later: one more round of the loop, 10 ticks. The black
-marks come from the code: 3.5 µs for the first character, plus 1.25 µs for each right character
-before. The bumps near 3 µs, the same in every line, come from the attempt before: a register still
-holds the byte where the last check stopped, the end of the text after a right prefix and "~"
-after its reference, until the loop loads the first character over it. We sent each attempt 16
-times in a row, so the attempt before was the same one. When the
-whole password is right, the chip answers `OK`, and the attack stops.
-
-### The answer leaks too
-
-The chip also hands its answer to its serial port 10 ticks later for each right character, so
-the time of the answer can leak the password too. Kocher described timing attacks in 1996 [8].
-This lesson looks only at the power.
-
-### Run the SPA yourself
-
-You need:
-
-- An ATmega328P board with a 10 Ω shunt in the chip's supply, like the Notduino above. NewAE's
-  CW304 kit [1] comes with a 51 Ω shunt and no crystal: fit a 10 Ω resistor at R1, an 8 MHz
-  crystal at Q1 with two 22 pF capacitors at C8 and C9, and put no jumper on JP2, JP8 or JP9.
-- The 8 MHz build of the firmware is for a chip at 3.3 V with an 8 MHz crystal. The 16 MHz build
-  is for a 5 V board at 16 MHz, such as an Arduino UNO with a shunt added; it has run only in a
-  simulator so far.
-- The transformer across the shunt, and the amplifier.
-- An oscilloscope with an EXT trigger input. spa.py and cpa.py drive the Siglent SDS1202X-E, over
-  USB or the LAN. For another oscilloscope,
-  [rfsnitch/scopes/template.py](rfsnitch/scopes/template.py) says what a driver needs.
-- A USB-serial adapter at the chip's voltage, with a DTR pin.
-- Python 3.11 to 3.15. We use 3.14.
-
-We run it on Windows 11. The code is written for Linux and macOS too, but we have not run it on
-them yet.
-
-#### Get the code
-
-```
-git clone https://github.com/therealdreg/rfsnitch
-cd rfsnitch
-```
-
-#### Wire it
-
-- PC0 (A0 on an Arduino) to the oscilloscope's EXT input, and the probe's ground clip to GND.
-- The amplifier's output to channel 1, through a 50 Ω terminator.
-- The USB-serial adapter: its TX to the chip's RX, its RX to the chip's TX, GND to GND, and its
-  DTR to the chip's RESET through a 100 nF capacitor. spa.py and avrdude reset the chip through
-  DTR. Arduino boards have that capacitor; the Notduino's serial header does not.
-- If the adapter powers the board, as on our bench, its 3.3 V to the board's 3.3 V input.
-
-#### Load the firmware
-
-The two builds are ready in [firmware/password/](firmware/password/), with the password `dr3gcl4`:
-`password_8mhz.hex` and `password_16mhz.hex`. They also hold AVR-LibC's start-up and watchdog code,
-under its own license ([firmware/AVR-LibC-LICENSE.txt](firmware/AVR-LibC-LICENSE.txt)). If the chip
-has the Arduino bootloader, avrdude [9] loads them through the USB-serial adapter, which resets the
-chip through DTR. In `firmware/password/`:
-
-```
-avrdude -c arduino -P COM5 -b 57600 -p m328p -D -U flash:w:password_8mhz.hex:i
-```
-
-On an Arduino UNO, load `password_16mhz.hex` at 115200 instead.
-
-Without a bootloader, use an ISP programmer such as a USBasp. **This command also writes the
-chip's fuses**: lfuse 0xFF runs the chip from its crystal, so write it only with the crystal in
-place.
-
-```
-avrdude -c usbasp -p m328p -B 125 -U efuse:w:0xFD:m -U hfuse:w:0xD9:m -U flash:w:password_8mhz.hex:i -U lfuse:w:0xFF:m
-```
-
-If avrdude says it cannot set the SCK period, the USBasp has an older firmware: close its slow
-clock jumper for a new chip.
-
-To build them yourself you need avr-gcc 8 or newer and AVR-LibC [10]. In `firmware/password/`,
-`make` writes both .hex files again, and `make PASSWORD=abc12` builds them with another password,
-of 2 to 16 characters from `a` to `z` and `0` to `9`. Without make, run these four lines there,
-with your password in place of `dr3gcl4`:
-
-```
-avr-gcc -mmcu=atmega328p -O2 -Wall -Wextra -std=gnu11 -DPASSWORD=dr3gcl4 -DF_CPU=8000000UL -o password_8mhz.elf password.c
-avr-objcopy -O ihex -R .eeprom password_8mhz.elf password_8mhz.hex
-avr-gcc -mmcu=atmega328p -O2 -Wall -Wextra -std=gnu11 -DPASSWORD=dr3gcl4 -DF_CPU=16000000UL -o password_16mhz.elf password.c
-avr-objcopy -O ihex -R .eeprom password_16mhz.elf password_16mhz.hex
-```
-
-The chip talks at 38400 baud, 8N1. It prints `password` once, then `pw: `. Type a password and
-press Enter (nothing shows while you type), and it answers `OK` or `FAIL`.
-
-#### Install the Python packages
-
-In the `rfsnitch` folder:
-
-```
-python -m venv venv
-venv\Scripts\python -m pip install -r requirements.txt
-```
-
-On Linux and macOS, `python3 -m venv venv` and then
-`venv/bin/python -m pip install -r requirements.txt` (Ubuntu needs `sudo apt install python3-venv`
-first). From here on, `python` means the Python in that venv: `venv\Scripts\python` on Windows,
-`venv/bin/python` on Linux and macOS.
-
-#### Let Python reach the oscilloscope
-
-- Over USB on Windows, the oscilloscope needs the WinUSB driver. Zadig [11] installs it; if the
-  oscilloscope is not in its list, choose Options, List All Devices. WinUSB takes the place of the
-  driver that NI-VISA uses; Device Manager switches back.
-- Over USB on Linux, a udev rule lets a normal user open it, and the dialout group the serial
-  port; spa.py and cpa.py print both when they need them.
-- Over the LAN, give its address: `--scope 192.168.1.50`, or put it in the `RFSNITCH_SCOPE_LAN`
-  environment variable.
-
-`python findscope.py` says which oscilloscope it found and how.
-
 #### Run the attack
 
+From the `rfsnitch` folder:
+
 ```
-python spa.py --port COM5
+venv\Scripts\python spa.py --port COM5
 ```
 
-On Linux the port looks like `/dev/ttyUSB0`, on macOS like `/dev/cu.usbserial-XXXX`. This is a
-real run on the bench above, with the LED off:
+Put your port in place of COM5; on Linux and macOS, run `venv/bin/python` with a port like
+`/dev/ttyUSB0` or `/dev/cu.usbserial-XXXX`. This is a real run on the bench above, with the LED off:
 
 ```
 scope: Siglent Technologies SDS1202X-E over USB (USB0::62701::60986::<serial number>::0::INSTR)
@@ -401,18 +568,34 @@ password: dr3gcl4
 alignment: the captures moved up to 1.84 ns, with a standard deviation of 0.61 ns
 ```
 
-M is the number of captures averaged for each attempt, and sigma counts the standard deviations
-by which the winner stands above the others. With the LED blinking at 100 kHz, the winners stood
+The two `auto offset` lines come first: spa.py takes a few captures, sees how far the signal goes up
+and down, and moves the oscilloscope's offset so that the signal sits in the middle of what it can
+record, whichever way the transformer is connected. Then comes one line for each position of the
+password, counted from 0: position 0 is the first character. M is the number of captures averaged
+for each attempt, and sigma counts the standard deviations by which the winner stands above the
+others. The 259 captures are 7 positions of 37 attempts each, the reference and the 36 candidates.
+
+With the LED blinking at 100 kHz, the winners stood
 5.6 to 8.3 sigma above the others, against 21.0 to 33.7 with the LED off. That was still enough
 at M = 1, and the password came out in 37 s; in an earlier run with the LED, the first position
 needed M = 2.
 
+If it does not work:
+
+- Ctrl+C stops a run after the capture in progress.
+- If the `auto offset` line ends with a warning that the traces span only a few codes, check the
+  pickup and the amplifier's power.
+- If spa.py says there is no trigger, check the probe on PC0 and on EXT.
+- If M keeps doubling, check the cables and the amplifier's power: in the runs of this README, M
+  stayed at 1 or 2.
+
 spa.py does all the steps above:
 
 1. It finds the oscilloscope, resets the chip and waits for its `password` line.
-2. It sets up the oscilloscope: channel 1 at 0.2 V per division, 20 MHz bandwidth limit,
-   14,000 samples at 500 MSa/s from 4 µs before the trigger to 24 µs after it, and the trigger
-   on EXT, rising, at 0.15 V. It centers the offset on a few captures of the target.
+2. It sets up the oscilloscope: channel 1 at 0.2 V per division, with its 20 MHz bandwidth limit
+   on (a filter that weakens what is faster than 20 MHz), 14,000 samples at 500 MSa/s from 4 µs
+   before the trigger to 24 µs after it, and the trigger on EXT, rising, at 0.15 V. It centers the
+   offset on a few captures of the target.
 3. For each position it captures the reference and the 36 candidates, M times each (M is 1 to
    start with). It lines up each capture, averages the M captures of each attempt, filters the
    average and gives each candidate its score over 8 µs.
@@ -421,18 +604,20 @@ spa.py does all the steps above:
 5. It stops when the chip answers `OK`.
 
 `--averages M` starts with more captures per attempt, `--raw` leaves out the alignment and the
-filter, and `--save FILE` keeps the averaged traces of each position in a NumPy file.
-`python spa.py --help` lists the others.
+filter, and `--save FILE` keeps the averaged traces of each position in a new NumPy file.
+`venv\Scripts\python spa.py --help` lists the others.
 
 ## CPA: an AES key from many power traces
 
 CPA means Correlation Power Analysis. Eric Brier, Christophe Clavier and Francis Olivier described
-it in 2004 [13], and compared it with the Differential Power Analysis of Kocher, Jaffe and Jun [3].
-In the SPA lesson the path of the code gave the password away. Our AES code encrypts with the same
-instructions whatever the key and the plaintext are, so its path gives nothing away. What the key
-changes is the data the chip moves, and the data changes the chip's current a little: too little to
-read in one capture. So we capture the chip encrypting many random messages, and let statistics find
-the key.
+it in 2004 [13], and compared it with the Differential Power Analysis of Kocher, Jaffe and Jun [3],
+which also works with statistics over many captures. In the SPA lesson the path of the code gave the
+password away. Our AES code encrypts with the same instructions whatever the key and the plaintext
+are, so its path gives nothing away. What the key changes is the data the chip moves, and the data
+changes the chip's current a little: too little to read in one capture. So we capture the chip
+encrypting many random messages, and let statistics find the key. Each message is different on
+purpose: the attack looks for the current going up and down with the data, and with the same message
+every time the data would never change.
 
 In this lesson the chip encrypts with AES-128 and a key that the attack does not know, and we find
 all 16 bytes of the key, one byte at a time.
@@ -440,13 +625,16 @@ all 16 bytes of the key, one byte at a time.
 ### AES in a few lines
 
 AES-128 [14] turns a 16-byte message, the plaintext, into a 16-byte ciphertext, with a 16-byte key.
-It works on the 16 bytes in 10 rounds. Before round 1, AddRoundKey XORs each byte of the plaintext
-with the byte of the key in the same place. XOR (exclusive or) compares two bytes bit by bit: a bit
-of the result is 1 where the two bits differ. Round 1 starts with SubBytes, which replaces each byte
-with its entry in a fixed table of 256 bytes, the S-box. Then ShiftRows moves 12 of the 16 bytes to
-other places, MixColumns mixes them in groups of four, and AddRoundKey XORs in the next round key,
-16 bytes that AES makes from the key for each round. The other rounds repeat these steps, and the
-last one leaves out MixColumns.
+It keeps the 16 bytes in a grid of 4 rows and 4 columns, filled one column at a time: bytes 0 to 3
+make the first column, bytes 4 to 7 the second, and so on. It works on them in 10 rounds. Before
+round 1, AddRoundKey XORs each byte of the plaintext with the byte of the key in the same place. XOR
+(exclusive or) compares two bytes bit by bit: a bit of the result is 1 where the two bits differ.
+Round 1 starts with SubBytes, which replaces each byte with its entry in a fixed table of 256 bytes,
+the S-box. Then ShiftRows leaves the first row, bytes 0, 4, 8 and 12, where it is, and moves the
+second row one place to the left, the third row two places and the fourth row three: a byte that
+goes out on the left comes back in on the right. MixColumns mixes the four bytes of each column,
+and AddRoundKey XORs in the next round key, 16 bytes that AES makes from the key for each round.
+The other rounds repeat these steps, and the last one leaves out MixColumns.
 
 So after SubBytes, byte 0 of the chip's data is:
 
@@ -454,9 +642,9 @@ So after SubBytes, byte 0 of the chip's data is:
 Sbox(plaintext[0] XOR key[0])
 ```
 
-That value depends on one byte of the plaintext, which we choose, and one byte of the key. One byte
-has only 256 possible values, so we can try them all, one key byte at a time. The whole key has
-2^128 possible values, a number with 39 digits: far too many to try.
+That value depends on one byte of the plaintext, which we send, so we know it, and one byte of the
+key. One byte has only 256 possible values, so we can try them all, one key byte at a time. The
+whole key has 2^128 possible values, a number with 39 digits: far too many to try.
 
 ### The firmware
 
@@ -469,12 +657,12 @@ firmware does. All the times in this lesson are for the 8 MHz build.
 
 Its S-box is the standard's table, its steps follow sections 5.1 and 5.2 of the standard [14], and
 it computes MixColumns the way the AES proposal shows for 8-bit processors [15]. We checked it
-against NIST's 284 known answer tests for AES-128 [16], the example in Appendix B of the standard,
-and 100,000 random keys and plaintexts against another AES library, PyCryptodome [17]: every answer
-was right. We also ran the .hex files in a cycle simulator, a program that executes the chip's
-instructions and counts every tick: 200 random plaintexts each, every ciphertext right, and every
-encryption of the 8 MHz build took the same 5,648 ticks from the trigger to the first byte of the
-answer.
+against NIST's 284 known answer tests for AES-128 [16], inputs whose right outputs NIST publishes,
+the example in Appendix B of the standard, and 100,000 random keys and plaintexts against another
+AES library, PyCryptodome [17]: every answer was right. We also ran the .hex files in a cycle
+simulator, a program that executes the chip's instructions and counts every tick: 200 random
+plaintexts each, every ciphertext right, and every encryption of the 8 MHz build took the same
+5,648 ticks from the trigger to the first byte of the answer.
 
 The key built into the firmware is `dr3gcl4-40c3-key`: 16 characters, so 16 bytes. The attack does
 not know it.
@@ -494,24 +682,29 @@ compare them with our guesses.
 
 ### The power follows the data
 
-In the simplest model, each 1 bit the chip moves takes a little more current than a 0, so the
-current follows the number of 1 bits in a byte, its Hamming weight. 0x marks a byte written in
-hexadecimal: the Hamming weight of 0x00 is 0, that of 0x0F is 4, and that of 0xFF is 8. Brier et al.
-count the bits that change from an earlier value, the Hamming distance; counting the 1 bits is the
-case where that earlier value is 0 [13].
+Inside the chip, each bit travels as the voltage on a tiny wire, and changing that voltage takes a
+little current. In the simplest model, each 1 bit the chip moves takes a little more current than a
+0, so the current follows the number of 1 bits in a byte, its Hamming weight: 0 for 0x00, 4 for 0x0F
+and 8 for 0xFF. Brier et al. count the bits that change from an earlier value, the Hamming distance;
+counting the 1 bits is the case where that earlier value is 0 [13]. Our attack counts the 1 bits,
+and the figure below shows that this works on our chip.
 
 ![The power follows the data](docs/img/cpa_2_power_follows_data.png)
 
 Here we cheat once, to show the idea. We know the key, so for each of 1,000 captures we work out
 byte 0's S-box result and count its 1 bits. Each dot is one capture: its count of 1 bits, and the
-value of its trace at 31.53 µs, about four ticks after the chip looks up byte 0. The red line joins
-the average of each column: each 1 bit makes the dip about 20 mV deeper. Our traces are upside down,
-so more current makes a deeper dip.
+value of its trace at 31.53 µs, where the right guess correlates most, about four ticks after the
+chip looks up byte 0. The red line joins the average of each column: each 1 bit makes the dip about
+20 mV deeper. Our traces are upside down, so more current makes a deeper dip. Most captures land in
+the middle columns: of the 256 values of a byte, 70 have four 1 bits, and only one has none.
 
 Around the average of their column, the dots spread with a standard deviation of 19.5 mV: the noise
-is as big as the difference one bit makes. That is why one capture cannot tell you the bits. As in
-the SPA lesson, noise that does not follow the data cancels out over many captures (see "Noise, and
-why we average"), and what follows the data stays.
+is as big as the difference one bit makes. That is why one capture cannot tell you the bits. Many
+captures can: each red dot is the average of one column, and in an average the noise cancels out, as
+in the SPA lesson (see "Noise, and why we average"), while the step of about 20 mV for each bit
+stays. The attack cannot average all its captures as the SPA did, because each capture has its own
+plaintext, and that average would wash out the data too. It keeps every capture and compares them
+with its guesses.
 
 ### Guess, predict, compare
 
@@ -520,12 +713,15 @@ the 1 bits in each capture: the 1 bits of Sbox(plaintext[0] XOR 0x00). If the gu
 predictions are the real counts, and the traces follow them as in the figure above. If it is wrong,
 the predictions are other numbers, and the traces do not follow them.
 
-The correlation coefficient, r, measures how well two lists of numbers go up and down together: 1
-when their points lie on a rising straight line, -1 when they lie on a falling one, near 0 when the
-two lists have nothing to do with each other. Brier et al. call it the correlation factor [13]; it
-is better known as Pearson's correlation coefficient. The attack does not know when the chip handles
-byte 0, so cpa.py takes the correlation of the predictions with the traces at every one of the
-17,500 samples, for each of the 256 guesses.
+For one guess and one moment of the capture, the attack makes two lists, with one number for each
+capture: what the guess predicts for that capture, and the value of its trace at that moment. Drawn
+as dots, they look like the figure above, with the guess's predictions in place of the real counts.
+The correlation coefficient, r, measures how well the two lists go up and down together: 1 when the
+dots lie on a rising straight line, -1 when they lie on a falling one, near 0 when the two lists
+have nothing to do with each other. Brier et al. call it the correlation factor [13]; it is better
+known as Pearson's correlation coefficient. The attack has no simulator, so it does not know when
+the chip handles byte 0: cpa.py works out r at every one of the 17,500 samples, for each of the 256
+guesses.
 
 ![The correlation of each guess](docs/img/cpa_3_correlation.png)
 
@@ -537,10 +733,12 @@ way round. The right guess reaches -0.75 again at 50 µs, while MixColumns works
 four bytes that holds byte 0.
 
 The 255 wrong guesses (gray) stay within about 0.25 of zero. Part of that comes by chance: with
-1,000 captures and 17,500 samples, a wrong guess finds a little correlation somewhere. Part comes
-from other values the chip handles. Near 8 µs, where the chip XORs the plaintext byte with the key
-byte, the predictions of some wrong guesses resemble that XOR a little. Near 31 µs and 50 µs, where
-the right guess peaks, they resemble the right predictions a little (see "Why after the S-box").
+1,000 captures and 17,500 samples, a wrong guess finds a little correlation somewhere. With fewer
+captures chance gives more: with the 200 traces of the run in "Run the CPA yourself", the best wrong
+guess of byte 0 reached 0.40. Part comes from other values the chip handles. Near 8 µs, where the
+chip XORs the plaintext byte with the key byte, the predictions of some wrong guesses resemble that
+XOR a little. Near 31 µs and 50 µs, where the right guess peaks, they resemble the right predictions
+a little (see "Why after the S-box").
 
 ### The right guess stands out
 
@@ -553,11 +751,11 @@ largest of all. For byte 0 that is 0x64, at 0.82; the best wrong guess, 0x90, re
 
 The XOR before the S-box leaks even more: the 1 bits of plaintext[0] XOR key[0] reach |r| = 0.965 at
 8.53 µs. But for that value the guess with every bit flipped, 0x9b, predicts exactly 8 minus the
-right count, so its |r| is exactly the same, 0.965, and the attack cannot tell the two apart. Other
-guesses come close too: 0x30 reaches 0.937. The S-box scrambles its input: flip one bit of the input
-and, on average, about 4 of the 8 bits of the output change. So the predictions of a wrong guess
-hardly resemble the right ones: for any key, their correlation with the right ones is between -0.23
-and +0.19.
+right count, so its |r| is exactly the same, 0.965, and the attack cannot tell the two apart. A
+guess one bit away from the right one predicts counts that differ by just 1, and reaches 0.70 to
+0.78. The S-box scrambles its input: flip one bit of the input and, on average, about 4 of the 8
+bits of the output change. So the predictions of a wrong guess hardly resemble the right ones: for
+any key, their correlation with the right ones is between -0.23 and +0.19.
 
 ### Every byte has its moment
 
@@ -565,16 +763,17 @@ cpa.py does the same for each of the 16 key bytes: plaintext byte 1 for key byte
 
 ![Each byte leaks when the chip works on it](docs/img/cpa_5_each_byte.png)
 
-Each row is the correlation of the right guess of one byte, stretched to its own peak, which is
-written next to it: from 0.33 for byte 1 to 0.89 for byte 12. The marks come from the cycle
-simulator: when the chip looks up the byte in the S-box, when it stores the result in memory, and
-when MixColumns reads it again. Bytes 0, 4, 8 and 12 stay where they are in ShiftRows, so the chip
-stores them right after the lookup. It keeps the others in its registers until it stores them in
-their new places, from 43.5 µs to 46.25 µs. Six bytes peak within 0.3 µs after a mark. The others
-peak later, up to 6.5 µs after their last mark: the simulator marks only the loads and stores, and
-the chip also uses the values inside its registers. cpa.py takes whichever moment leaks most. That
-is why the capture goes on to 65 µs: cut at 44 µs, right after the lookups, the same captures gave
-no key, even all 1,000 of them, with six bytes still wrong.
+Each row is the correlation of the right guess of one byte. Each row has its own vertical scale, so
+that its peak fills the row: the number next to it is its real peak, from 0.33 for byte 1 to 0.89
+for byte 12, so the heights of the rows cannot be compared. The marks come from the cycle simulator:
+when the chip looks up the byte in the S-box, when it stores the result in memory, and when
+MixColumns reads it again. Bytes 0, 4, 8 and 12 stay where they are in ShiftRows, so the chip stores
+them right after the lookup. It keeps the others in its registers until it stores them in their new
+places, from 43.5 µs to 46.25 µs. Six bytes peak within 0.3 µs after a mark. The others peak later,
+up to 6.5 µs after their last mark: the simulator marks only the loads and stores, and the chip also
+uses the values inside its registers. cpa.py takes whichever moment leaks most. That is why the
+capture goes on to 65 µs: cut at 44 µs, right after the lookups, the same captures gave no key, even
+all 1,000 of them, with six bytes still wrong.
 
 Byte 1 leaks least: with all 1,000 captures, its right guess reaches 0.33, and the best wrong guess
 0.26.
@@ -587,42 +786,55 @@ know it in advance.
 
 ![How many captures it takes](docs/img/cpa_6_how_many.png)
 
-We captured three sets of 1,000, two with the LED off and one with it blinking at 100 kHz, and ran
-cpa.py's attack on each set in 20 random orders. Most bytes come out quickly: with 100 captures,
-about 15 of the 16 were right with the LED off. For the whole key, cpa.py needed a median of 250
-captures with the LED off, from 100 to 550 depending on the order. The second set needed 300, from
-150 to 850, and the set with the LED blinking 250, from 150 to 450. In both bench runs of "Run the
-CPA yourself", byte 1 was the last to come out: at 200 captures with the LED off, and at 650 with
-the LED blinking. A new run can need more than the random orders show, because they all reuse one
-set of captures.
+How many captures the attack needs depends on luck, on which captures come first. So we captured
+three sets of 1,000, two with the LED off and one with it blinking at 100 kHz, and ran cpa.py's
+attack on each set 20 times, each time with the captures in a new random order. Each line of the
+figure is the average, over the 20 orders, of how many key bytes were right: it reaches 16 only when
+every order has the whole key. Most bytes come out quickly: with 100 captures, about 15 of the 16
+were right with the LED off.
+
+For the whole key, cpa.py needed a median of 250 captures with the LED off, from 100 to 550
+depending on the order. The second set needed 300, from 150 to 850, and the set with the LED
+blinking 250, from 150 to 450: these medians do not rank the conditions. In both bench runs of "Run
+the CPA yourself", byte 1 was the last to come out: at 200 captures with the LED off, and at 650
+with the LED blinking. The 20 orders shuffle the same 1,000 captures, so they share that set's
+noise: a new run brings new noise and can need more, as the run with the LED blinking did.
 
 The LED's noise is mostly slow, and the filter takes most of it away (see "The filter" in the SPA
 lesson): with the LED blinking, the median capture was 38.5 mV rms away from the average before the
-filter and 27.6 mV after it, against 22.4 mV and 21.1 mV with the LED off. With `--raw`, which
-leaves out both the alignment and the filter, the set with the LED blinking needed a median of 350
-captures, from 200 to 950, and at 100 captures only about 9 bytes were right instead of 14. With the
-LED off, the alignment and the filter helped less: a median of 250 and 300 against 300 and 300 with
-`--raw`. At 250 MSa/s a sample is 4 ns, and to line up, the captures moved by up to 4.9 ns to 6.6 ns
-in the three sets: more than a sample (see "Lining up the captures").
+filter and 27.6 mV after it, against 22.4 mV and 21.1 mV with the LED off. The dashed lines are the
+first set with the LED off and the set with the LED blinking, as they came, with `--raw`, which
+leaves out both the alignment and the filter. With the LED blinking, the median went up to
+350 captures, from 200 to 950, and at 100 captures only about 9 bytes were right instead of 14. With
+the LED off, the alignment and the filter helped less: the first set needed a median of 250 against
+300 with `--raw`, and the second 300 against 300. At 250 MSa/s a sample is 4 ns. To line up, the
+captures moved by up to 4.9 ns to 6.6 ns in the three sets. The trigger edge falling between two
+samples explains a shift of up to one sample, 4 ns (see "Lining up the captures"); we have not
+measured where the rest comes from.
 
 ### Run the CPA yourself
 
-Get the code, wire the board, install the Python packages and let Python reach the oscilloscope as
+Get the code, install the Python packages, wire the board and let Python reach the oscilloscope as
 in "Run the SPA yourself". Then:
 
 #### Load the firmware
 
 The two builds are ready in [firmware/aes/](firmware/aes/), with the key `dr3gcl4-40c3-key`:
-`aes_8mhz.hex` and `aes_16mhz.hex`. As with the password firmware, they also hold AVR-LibC's
-start-up and watchdog code, under its own license. With the Arduino bootloader, in `firmware/aes/`:
+`aes_8mhz.hex` and `aes_16mhz.hex`, for the same boards as the password builds. As with the password
+firmware, they also hold AVR-LibC's start-up and watchdog code, under its own license. With the
+Arduino bootloader, from the `rfsnitch` folder:
 
 ```
+cd firmware\aes
 avrdude -c arduino -P COM5 -b 57600 -p m328p -D -U flash:w:aes_8mhz.hex:i
+cd ..\..
 ```
 
-On an Arduino UNO, load `aes_16mhz.hex` at 115200 instead. The 16 MHz build has run only in the
-cycle simulator so far. Without a bootloader, use the USBasp command of "Run the SPA yourself", with
-`aes_8mhz.hex` in place of `password_8mhz.hex`: it writes the fuses too.
+On Linux and macOS the folders are `firmware/aes` and `../..`. When it works, avrdude ends with
+`2260 bytes of flash verified` and `Avrdude done.  Thank you.`. On an Arduino UNO, load
+`aes_16mhz.hex` at 115200 instead; the 16 MHz build has run only in the cycle simulator so far.
+Without a bootloader, use the USBasp as "Run the SPA yourself" says, with `aes_8mhz.hex` in place of
+`password_8mhz.hex`: the command writes the fuses and erases the whole flash too.
 
 To build them yourself, in `firmware/aes/`, `make` writes both .hex files again, and
 `make KEY=abcdefghij012345` builds them with another key, of 16 characters from `a` to `z`, `0` to
@@ -635,14 +847,16 @@ avr-gcc -mmcu=atmega328p -O2 -Wall -Wextra -std=gnu11 -DKEY=dr3gcl4-40c3-key -DF
 avr-objcopy -O ihex -R .eeprom aes_16mhz.elf aes_16mhz.hex
 ```
 
-The chip talks at 38400 baud, 8N1. It prints `aes` once, then `pt: `. Type 32 hexadecimal digits
-and press Enter (nothing shows while you type), and it answers the ciphertext. With the key
-above, 32 zeros give `b55522f3dd5d9d20324cd8b80f508af8`.
+The chip talks at 38400 baud, 8N1. Check it as in "Check the chip": it prints `aes` and then `pt: `;
+wait for `pt: `. Type 32 hexadecimal digits and press Enter (nothing shows while you type), and it
+answers the ciphertext. With the key above, 32 zeros give `b55522f3dd5d9d20324cd8b80f508af8`.
 
 #### Run the attack
 
+From the `rfsnitch` folder:
+
 ```
-python cpa.py --port COM5
+venv\Scripts\python cpa.py --port COM5
 ```
 
 This is a real run on the bench above, with the LED off. cpa.py calls each capture a trace:
@@ -681,26 +895,27 @@ alignment: the captures moved up to 9.48 ns, with a standard deviation of 2.18 n
 Each line that starts with a number of traces is one attack: the key it found, and whether that key
 encrypts the first plaintext to the ciphertext the chip sent. The table gives, for each byte of the
 key, the guess, its largest |r|, the largest |r| of the 255 wrong guesses, and when the peak came.
-With 200 traces, chance gives the wrong guesses more correlation than with 1,000: up to 0.34 to 0.42
-here. The key bytes are the characters of `dr3gcl4-40c3-key`: 0x64 is "d", 0x72 is "r", and so on.
-With the LED blinking at 100 kHz, the next run found the key with 650 traces, in 110 s.
+With 200 traces, chance gives the wrong guesses more correlation than with 1,000: the best wrong
+guess of each byte reached 0.34 to 0.42 here. The key bytes are the characters of
+`dr3gcl4-40c3-key`: 0x64 is "d", 0x72 is "r", and so on. With the LED blinking at 100 kHz, the next
+run found the key with 650 traces, in 110 s.
 
 cpa.py does all the steps above:
 
 1. It finds the oscilloscope, resets the chip and waits for its `aes` line.
 2. It sets up the oscilloscope: channel 1 at 0.2 V per division, 20 MHz bandwidth limit, 5 µs per
-   division and 14,000 points, which the SDS1202X-E gives as 17,500 samples at 250 MSa/s, from 5 µs
-   before the trigger to 65 µs after it. The trigger is on EXT, rising, at 0.15 V. It centers the
-   offset on a few captures of the target.
+   division and 14,000 points. The SDS1202X-E then samples at 250 MSa/s over its 14 divisions,
+   70 µs, which makes 17,500 samples, from 5 µs before the trigger to 65 µs after it. The trigger is
+   on EXT, rising, at 0.15 V. It centers the offset on a few captures of the target.
 3. It sends a new random plaintext for each capture, and keeps the trace with its plaintext and the
    chip's ciphertext. It lines up each capture with the first one and filters it.
 4. Every 50 captures it runs the attack on all the captures so far, and stops as soon as the key
    checks out, or at 1,000 captures.
 
 `--traces N` uses at most N traces, `--every N` runs the attack every N traces, `--raw` leaves out
-the alignment and the filter, `--save FILE` keeps the traces in a NumPy file, and `--load FILE` runs
-the attack again on such a file, with no oscilloscope or chip. `python cpa.py --help` lists the
-others.
+the alignment and the filter, `--save FILE` keeps the traces in a new NumPy file, and `--load FILE`
+runs the attack again on such a file, with no oscilloscope or chip. Ctrl+C stops a run after the
+capture in progress. `venv\Scripts\python cpa.py --help` lists the others.
 
 ## References
 
@@ -743,6 +958,10 @@ others.
     2002, and the AES Known Answer Test vectors, KAT_AES.zip.
     https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program/block-ciphers
 17. PyCryptodome. https://www.pycryptodome.org/
+18. Mini-Circuits, "Plug-In RF Transformer T1-1T-X65+", data sheet, REV. C.
+    https://www.minicircuits.com/pdfs/T1-1T-X65+.pdf
+19. T. Fischl, USBasp, and its Readme.
+    https://www.fischl.de/usbasp/ and https://www.fischl.de/usbasp/Readme.txt
 
 To read more:
 

@@ -28,8 +28,9 @@
 """How the attacks clean up their captures.
 
 align() lines a capture up with the first capture of the run, on the 2 us after the trigger
-where the chip runs the same instructions every time, and high_pass() takes away almost
-everything slower than 0.5 MHz. They need no scope or target, so they work on saved traces too.
+where the chip runs the same instructions every time, and high_pass() weakens what is slower than
+0.5 MHz and takes away almost all of what is slower than 0.3 MHz. They need no scope or target, so
+they work on saved traces too.
 Aligner keeps the first capture of a run and lines up the others with it: the SPA and the CPA
 are Aligners.
 """
