@@ -1148,6 +1148,11 @@ the chip:
 4. Then R1, the shunt, drawn just above JP2, and the chip's VCC pin, pin 7, with the T.VCC test
    point. Between R1 and the chip there is no capacitor at all.
 
+Most of our drawings leave R5, C2 to C7 and T.+3.3V out to keep them simple, but the kit has
+them all:
+
+![The board's supply from JP4 to the chip, drawn](docs/img/setup_supply.png)
+
 An electrolytic capacitor stores much more charge than a small ceramic one. Its two legs are not
 the same: the one marked "−" goes to GND. Large capacitors on a supply, like C6 and C7, are called
 bulk capacitors.
@@ -1213,7 +1218,8 @@ button and one next to X1.
 
 Put no jumper on JP2, JP8 or JP9. A jumper is a small plastic cap that joins two pins. NewAE's
 guide asks to remove the jumpers of JP8 and JP9 when a crystal is fitted [1], and the probe needs
-none on JP2. One jumper must never go on: across the two pins of JP2's row next to R1, it shorts R1.
+none on JP2. One jumper must never go on while you measure: across the two pins of JP2's row next to
+R1, it shorts R1, and NewAE shows it only for clock glitching, with no power measurement [1].
 The jumpers our first board had, on JP2's pins 2 and 4 and on JP8, do nothing here, by the
 schematic: they join T.VCC to the SMA connectors and the crystal's pin to the 20-pin connector, and
 nothing is plugged into either. The coax cable of "Less noise: a ground spring or a coax cable"
@@ -1223,6 +1229,13 @@ needs a jumper on JP2's pins 2 and 4.
 
 The shrouded header on JP6, its notch toward the USR button. This is our first board, with jumpers
 on JP2 and JP8 that you leave off.
+
+X1 and X2, the two SMA connectors, carry the same signal: their centers are joined, and JP2's middle
+row goes to both. What each position of JP2 does, and what JP8 and JP9 do:
+
+![JP2's positions and the two SMA connectors, drawn](docs/img/setup_jp2.png)
+
+![JP8, JP9 and the crystal, drawn](docs/img/setup_clock.png)
 
 ### A new chip: fuses and a bootloader
 
