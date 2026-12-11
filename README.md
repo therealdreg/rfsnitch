@@ -1209,12 +1209,15 @@ button and one next to X1.
 
 Put no jumper on JP2, JP8 or JP9. A jumper is a small plastic cap that joins two pins. NewAE's
 guide asks to remove the jumpers of JP8 and JP9 when a crystal is fitted [1], and the probe needs
-none on JP2: there a jumper joins the chip's end of R1 to the SMA connectors, or shorts R1.
+none on JP2. One jumper must never go on: across the two pins of JP2's row next to R1, it shorts R1.
+The jumpers our first board had, on JP2's pins 2 and 4 and on JP8, do nothing here, by the
+schematic: they join T.VCC to the SMA connectors and the crystal's pin to the 20-pin connector, and
+nothing is plugged into either.
 
 ![The shrouded header on JP6](docs/img/plain_icsp.jpg)
 
 The shrouded header on JP6, its notch toward the USR button. This is our first board, with jumpers
-on JP2 and JP9 that you leave off.
+on JP2 and JP8 that you leave off.
 
 ### A new chip: fuses and a bootloader
 
@@ -1348,16 +1351,22 @@ or 1.8 V: a jumper inside its clear case picks the voltage, and it goes on the p
 Its 3.3 V output also powers the board, so the board needs no other supply. With the adapter
 unplugged from the PC, four wires of its six-wire cable go to JP4, the five-pin header marked GND,
 3V3, TXD, RXD and RST, by the names printed on both: GND to GND (pin 1), VCC to 3V3 (pin 2), TXD
-to RXD (pin 4) and RXD to TXD (pin 3). RTS and CTS stay unconnected. Its DTR pin is on a header
-inside the case, so open the case to reach it: the white wire in the photo below is on it, and it
+to RXD (pin 4) and RXD to TXD (pin 3). RTS and CTS stay unconnected. Its DTR pin is on the header
+inside the case, under the window in its top: the white wire in the photo below is on it, and it
 goes straight to RST, JP4 pin 5, with no capacitor.
 
 ![Where the DTR wire comes from](docs/img/plain_dtr.jpg)
 
-The pins inside the case are named on the back of the adapter's board, two holes and two names a
-row, so check the pin you pick with miniterm, as below.
+The pins inside the case are named on the back of the adapter's board:
 
 ![The names on the back of the adapter's board](docs/img/plain_dtr_back.jpg)
+
+Seen from the side, the header has seven pairs of pins. The four pairs nearer the USB plug pick the
+voltage, with the jumper on the third, 3V3. DTR# is on the sixth pair, the second from the cable's
+end: the pin of that pair nearer the middle of the board, in front in the photo below. On the back,
+too, DTR#'s hole is the one of its row nearer the middle of the board.
+
+![The DTR wire seen from the side](docs/img/plain_dtr_side.jpg)
 
 With no capacitor, the chip stays in reset for as long as DTR is on. avrdude 8.3, spa.py and cpa.py
 switch DTR on and off to restart the chip, so they work as in the lessons; avrdude before 7.2 keeps
@@ -1649,9 +1658,8 @@ traces its right guess peaks at 0.105, and its best wrong one at 0.097.
 Our second Notduino has R1 of 51 Ω like the first, R5 and the 8 MHz crystal, but C2 to C7 are left
 out, so of the supply's capacitors only C1, 100 nF, remains, after R5. A two-pin socket in C3's
 holes holds the LED of the next part. Its chip was new: the one whose fuses "A new chip" reads. No
-jumper sits on JP2, JP8 or JP9, as "Build the board" asks; the first board ran with jumpers on
-JP2's pins 2 and 4, which take T.VCC to the two SMA connectors, and on JP9. The serial adapter and
-the probes go where they went on the first board.
+jumper sits on JP2, JP8 or JP9, as "Build the board" asks. The serial adapter and the probes go
+where they went on the first board.
 
 With the LED off, the SPA found the password at M = 1: 259 captures in 38 s, the fewest spa.py takes
 for 7 characters (a reference and 36 candidates a position), as through the transformer and the
@@ -1659,23 +1667,27 @@ amplifier, but at 5.5 to 10.4 sigma against 21.0 to 33.7. Two later runs stayed 
 14.1 to 30.2 sigma. The CPA found the key from 800 traces in 133 s. The chip's signal at T.VCC is a
 little smaller than on the first board, 87 mV against 104 mV over the check, but each capture
 carries less noise: 3.7 mV rms against 8.8 mV. Most of the difference is fast: before the alignment,
-a typical capture carries 3.4 mV above 20 MHz, against the first board's 8.2 mV, and 2.0 mV from 0.5
-MHz to 20 MHz, against 4.0 mV. How much radio the wires pick up depends on how they lie and what is
-near them: on this one board, without C6, the noise above 20 MHz, the oscilloscope's own 2.2 mV
+a typical capture carries 3.4 mV above 20 MHz, against the first board's 8.2 mV, and 2.0 mV from
+0.5 MHz to 20 MHz, against 4.0 mV. How much radio the wires pick up depends on how they lie and what
+is near them: on this one board, without C6, the noise above 20 MHz, the oscilloscope's own 2.2 mV
 included, ranged from 2.6 mV to 3.7 mV between our runs. So we cannot say which difference between
-the two boards counts most: their wires, their chips, their jumpers, their capacitors or the hour.
-Build the kit as NewAE ships it, as "You need" says: this second board is an experiment. The next
-part tests a bulk capacitor alone.
+the two boards counts most: their wires, their chips, their capacitors or the hour. Build the kit as
+NewAE ships it, as "You need" says: this second board is an experiment. The next part tests a bulk
+capacitor alone.
 
 ### Noise on purpose: the LED
 
 You do not need to make noise like ours: we add it only so that you can see captures with
 different noise, compare them and see what each change does. On the second board the LED's long
 leg (the anode) sits in the hole of C3's socket nearer R1, on the supply between R5 and R1. Its
-short leg goes by the white wire to IO7 of the Bus Pirate 6, whose GND wire goes to the board's
-GND: ours is on one of JP2's GND pins, 5 and 6 on the schematic, and the GND test point next to X1
-is GND too, and easier to find. "Noise, and why we average" explains the LED, and "Add the noise"
-sets it blinking at 100 kHz.
+short leg goes by the white wire to IO7 of the Bus Pirate 6, whose GND wire goes to one of JP2's
+GND pins. JP2's six pins sit as the schematic draws them: the row next to R1 holds R1's two ends,
+the middle row goes to the SMA connectors, and the row next to the JP2 label, pins 5 and 6, is GND.
+"Noise, and why we average" explains the LED, and "Add the noise" sets it blinking at 100 kHz.
+
+![JP2's three rows of pins](docs/img/plain_jp2.jpg)
+
+JP2 on our first board, here without its jumper; the second board's is the same.
 
 "Run the SPA yourself" puts a wire in R5's place before the LED goes on. Here we kept R5 at 51 Ω,
 because the mountains below come from it. The LED's current goes through R5 too and pulls T.VCC
