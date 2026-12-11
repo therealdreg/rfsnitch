@@ -21,7 +21,8 @@ These come up all through the lessons:
   Current is how much electric charge flows each second, in amperes (A): 1 mA is a thousandth of an
   ampere. Power is voltage times current.
 - A resistor holds back the current, and its size is in ohms (Ω): 1 MΩ is a million ohms.
-- VCC is the plus side of a supply, 3.3 V on our board, and GND (ground) its minus side, 0 V.
+- VCC is the plus side of a supply, 3.3 V on our board. GND (ground) is the point a circuit calls
+  0 V and measures its other voltages from: on our board, the supply's minus side.
 - Firmware is the program that runs inside a chip.
 - A pin is one of the chip's metal legs. It is high when the chip puts its supply's voltage on it,
   and low at 0 V.
@@ -80,6 +81,8 @@ joined as the drawing shows:
 
 ![The lessons' bench, drawn](docs/img/setup_lessons.png)
 
+The sections below explain each part, one at a time.
+
 ### The shunt turns the current into a voltage
 
 An oscilloscope measures voltage, so the current has to become a voltage first. A resistor does
@@ -87,8 +90,10 @@ that: the voltage across it, between its two ends, is the current through it tim
 V = I × R (Ohm's law). Our shunt is a 10 Ω resistor in the wire that feeds the chip's VCC pin, so
 the current the chip takes through that pin goes through the shunt, and a steady extra milliampere
 makes 10 mV more across it. The chip then gets a little less than 3.3 V, so the shunt must stay
-small. The shunt is the part that senses the current: everything after it only carries the changes
-of its voltage to the oscilloscope.
+small. The shunt is the part that senses the current: everything between it and the oscilloscope
+only carries the changes of its voltage. Water in a pipe gives the same picture:
+
+![A shunt and Ohm's law, next to water in a narrow pipe](docs/img/concept_shunt.png)
 
 ### The capacitor
 
@@ -96,12 +101,22 @@ A capacitor is two metal plates with an insulator between them, so no current ca
 the voltage across it changes, charge piles up on one plate and leaves the other, and while that
 happens a current flows in the wires on both sides. When the voltage stops changing, the current
 stops. So a capacitor in series, one after the other with something else in the same wire, lets
-changes through and blocks a current that stays steady, called DC (direct current). Its size is in
-farads: 1 µF is a thousand nF, and 1 nF is a thousand pF. The capacitors we add do three jobs on
-our bench:
+changes through and blocks a current that stays steady, called DC (direct current). A stretchy wall
+across a water pipe does the same:
 
-- The 100 nF in series with the primary, the transformer's first coil ("The transformer" comes
-  next), keeps steady current out of it. To a steady current the primary is only a coil of wire, a
+![A capacitor as a stretchy wall in a water pipe](docs/img/concept_capacitor.png)
+
+In a signal's path, a capacitor passes the changes and stops the steady part. The oscilloscope's AC
+coupling (AC is for alternating current, the part that changes), which "With only an oscilloscope"
+uses, is a capacitor in its input:
+
+![What a capacitor in series lets through](docs/img/concept_ac.png)
+
+A capacitor's size is in farads: 1 µF is a thousand nF, and 1 nF is a thousand pF. The capacitors
+we add do three jobs on our bench:
+
+- The 100 nF in series with the primary, the transformer's first coil ("The transformer" is
+  below), keeps steady current out of it. To a steady current the primary is only a coil of wire, a
   fraction of an ohm, so without the capacitor most of the chip's steady current would take that
   easy path around the 10 Ω shunt, through the coil.
 - The 100 nF from the USB-serial adapter's DTR pin, which the PC can switch, to the chip's RESET
@@ -109,6 +124,17 @@ our bench:
   short pulse, and the chip restarts once.
 - The two 22 pF next to the crystal, the part that sets the speed of the chip's clock, let it run:
   the chip's data sheet recommends two equal ones of 12 pF to 22 pF [5].
+
+### The coil
+
+A coil is a wire wound in turns. A current through it makes a magnetic field, the kind a magnet has.
+A steady current makes a steady field, and then the coil acts as a plain wire: a coil of one of our
+transformers reads 0.2 Ω on a multimeter. When the current changes, the field changes, and a
+changing field makes a voltage in the coil that pushes against the change: the faster the change,
+the harder the push. So a coil lets a steady current through and holds back fast changes, the other
+way round from a capacitor. A heavy wheel in a water pipe does the same:
+
+![A coil as a heavy wheel in a water pipe](docs/img/concept_coil.png)
 
 ### The transformer
 
@@ -118,19 +144,25 @@ makes a voltage in the second coil, the secondary. A steady current makes a stea
 makes no voltage, so a transformer, like a capacitor, passes only changes. Ours, the Mini-Circuits
 T1-1T-X65+, is 1:1: the secondary gives about the voltage the primary gets [18], so it does not make
 the signal bigger. It is made for changes from 0.08 MHz to 200 MHz [18], and the chip's bursts,
-8 million a second, fall inside that range. No wire inside the transformer joins its two coils: the
-voltage gets across through the core. If you swap the two ends of either coil, the voltage on the
-secondary turns upside down.
+8 million a second, fall inside that range. At 8 MHz the transformer does not hold back the changes
+as a lone coil would: "Impedance" below says why. No wire inside the transformer joins its two
+coils: the voltage gets across through the core. If you swap the two ends of either coil, the
+voltage on the secondary turns upside down. We call the transformer with its 100 nF capacitor the
+pickup.
 
-A capacitor alone, from one end of the shunt to the amplifier, also passes the changes, and on a
-quiet bench it did about as well in our tests. But a supply is never perfectly steady. When it
-moves slowly, both ends of the shunt move together, and a capacitor alone passes that movement on,
-because the amplifier then sees one end of the shunt against GND. The primary sits across the
-shunt, so the transformer gets only the difference between the two ends, and a slow movement of
-the whole supply hardly reaches it. A fast one does. In our tests on our board, an LED switching
-on the supply 100,000 times a second got through the transformer about 56 times less than through
-a capacitor alone. At 3 MHz it got through the transformer a third to a half as much as through
-the capacitor, and above about 9 MHz more.
+![A transformer with a steady and with a changing current](docs/img/concept_transformer.png)
+
+A capacitor alone, from one end of the shunt to the amplifier, also passes the changes, and with
+nothing else on the supply it did about as well in our tests. But a supply is never perfectly
+steady. When it moves slowly, both ends of the shunt move together, and a capacitor alone passes
+that movement on, because the amplifier then sees one end of the shunt against GND. The primary sits
+across the shunt, so the transformer gets only the difference between the two ends, and a slow
+movement of the whole supply hardly reaches it. A fast one does: the chip's side of the shunt holds
+a little charge, like a small capacitor, and following a fast movement takes a current through the
+shunt. In our tests on our board, an LED on the same supply, blinking 100,000 times a second, got
+through the transformer about 56 times less than through a capacitor alone. At 3 MHz it got through
+the transformer a third to a half as much as through the capacitor, and above about 9 MHz more than
+through the capacitor.
 
 ### The amplifier and the 50 Ω load
 
@@ -150,6 +182,53 @@ resistance at the far end of the cable: their gain is given for it, and the cabl
 cleanly into 50 Ω only. Into any other load, part of the signal bounces back up the cable, nearly
 all of it at 1 MΩ, and the oscilloscope's input is 1 MΩ. So a terminator, a 50 Ω resistor in a
 small plug on channel 1, gives the amplifier the load it is made for.
+
+### Where the secondary gets its ground
+
+The secondary's two ends go to the transformer's SMA connector, a small round connector that screws
+on: one end to its center pin, the other to its shell, the metal round it. Nothing else touches the
+secondary, so it has no ground of its own, like a battery on a table. The amplifier screws onto that
+SMA, so the shell joins one end of the secondary to the amplifier's ground, and the coax's shield
+joins that ground to the oscilloscope's. That end becomes their 0 V. The changing field pushes along
+the coil, and that push is the voltage between its two ends: with one end held at the ground, it
+moves the other end, the one on the center pin, above and below it:
+
+![Where the secondary gets its ground](docs/img/concept_ground.png)
+
+On our bench the oscilloscope's ground also meets the board's GND, through other cables: a USB cable
+has a ground wire, and the oscilloscope and the serial adapter both go to the PC by USB.
+
+### Impedance: the pickup on the shunt
+
+Impedance is how much a part holds back a current that changes, in ohms. For a resistor it is its
+resistance, at any speed of change. A capacitor holds back slow changes more than fast ones, and a
+coil fast ones more than slow ones. The transformer is sold as a 50 Ω part, made to sit between 50 Ω
+on each side, but there is no 50 Ω inside it. At the chip's 8 MHz, well inside its range, the
+secondary gets about the primary's voltage and both coils carry about the same current, so by
+V = I × R the primary behaves like the load on the secondary. That load is the amplifier's input,
+50 Ω, says its seller, so the pickup puts about 50 Ω across the 10 Ω shunt. Each change of the
+chip's current splits between the two, and a sixth of it goes through the pickup. So each
+milliampere of change makes 8.3 mV across the shunt, against 10 mV without the pickup, and the
+amplifier gets about that voltage:
+
+![Impedance, and the pickup across the shunt](docs/img/concept_impedance.png)
+
+The pickup's 100 nF keeps the chip's steady current out of the coil, and at the chip's 8 MHz it
+holds back almost nothing:
+
+![What the pickup's capacitor does](docs/img/concept_bypass.png)
+
+### What the transformer keeps away from the amplifier
+
+At power-on a capacitor alone and the transformer differ too. Our board has no large capacitor on
+its supply to slow it down, so when it powers up, its supply rises from 0 V to about 3 V in 20 to
+100 µs. A capacitor alone passes the fast part of that rise to the amplifier as a pulse, and the
+transformer only the small difference across the shunt:
+
+![What the transformer keeps away from the amplifier at power-on](docs/img/concept_protect.png)
+
+The amplifier's seller gives no limit for its input, so we do not know whether 820 mV would harm it.
+Through the transformer, the most that came out was 72 mV.
 
 ### The oscilloscope and the trigger
 
