@@ -30,9 +30,10 @@ These come up all through the lessons:
 - An oscilloscope (scope for short) draws a voltage against time. It measures the voltage many
   times a second, and each measurement is a sample: 500 MSa/s means 500 million samples a second,
   one every 2 ns. Its screen has a grid, and each square is a division: at 0.2 V per division, a
-  square is 0.2 V tall. Its inputs are channels, and ours uses channel 1. Its bandwidth limit is a
-  filter that weakens what is faster than a set frequency, such as 20 MHz. One recording is a
-  capture, and the line it draws is a trace: a power trace when it follows a chip's current.
+  square is 0.2 V tall, and at 2 µs per division it is 2 µs wide. Its inputs are channels, and
+  ours uses channel 1. Its bandwidth limit is a filter that weakens what is faster than a set
+  frequency, such as 20 MHz. One recording is a capture, and the line it draws is a trace: a
+  power trace when it follows a chip's current.
 - A bit is a 0 or a 1, and a byte is 8 bits. Hexadecimal writes numbers with 16 digits, 0 to 9 and a
   to f, each worth 4 bits, so two of them write one byte. 0x marks a number written that way: 0x64
   is 100 (6 × 16 + 4).
@@ -75,9 +76,9 @@ whose predictions rise and fall with the current.
 ### From the current to the screen
 
 These parts turn the chip's current into a voltage and carry its changes to the oscilloscope,
-joined as the sketch shows:
+joined as the drawing shows:
 
-![How the parts are joined](docs/img/bench_sketch.png)
+![The lessons' bench, drawn](docs/img/setup_lessons.png)
 
 ### The shunt turns the current into a voltage
 
@@ -1415,11 +1416,16 @@ run avrdude, spa.py or cpa.py.
 
 ### The probes
 
+![The probe on T.VCC and the trigger probe, drawn](docs/img/setup_probe.png)
+
 Put the probes on with the board off: unplug the serial adapter from the PC first, as "Wire it"
 says for every wire. Each probe's ground clip is joined to the oscilloscope's ground, so put it only
 on a GND point.
 
 ![The probe on the T.VCC test point](docs/img/plain_probe.jpg)
+
+By the schematic, the jumper on JP2 in this photo joins T.VCC to the SMA connectors, where nothing
+is plugged in. Leave JP2 empty, as "Build the board" says.
 
 Switch a passive probe to 10X and plug it into channel 1. If the 50 Ω terminator of the lessons is
 on channel 1, take it off: a passive probe is made for the oscilloscope's own input. If you have
@@ -1552,6 +1558,8 @@ after the trigger, after spa.py's filter and alignment:
   peaks.
 
 ### Along the supply
+
+![The three points along the supply, drawn](docs/img/setup_along_supply.png)
 
 ![The check of "0" at three points of the supply](docs/img/plain_3_along_the_supply.png)
 
@@ -1700,6 +1708,8 @@ the middle row goes to the SMA connectors, and the row next to the JP2 label, pi
 
 JP2 on our first board, here without its jumper; the second board's is the same.
 
+![The LED and the Bus Pirate 6 on the second board, drawn](docs/img/setup_led.png)
+
 "Run the SPA yourself" puts a wire in R5's place before the LED goes on. Here we kept R5 at 51 Ω,
 because the mountains below come from it. The LED's current goes through R5 too and pulls T.VCC
 down: in DC it read 3.08 V on average with the LED off, and 2.91 V with it blinking. Smoothed, each
@@ -1819,9 +1829,11 @@ also got in another way. It also changes from run to run: taken off for the coax
 put back on the same points, the clip gave 17.7 mV where it had given 4.6 mV, and the SPA took
 19 minutes where it had taken 69 s.
 
+![The long ground clip's loop and the ground spring's, drawn](docs/img/setup_spring.png)
+
 A ground spring makes that loop tiny. Take the hook off the probe: the spring goes onto the metal
 ring behind the tip, which is the probe's ground, and its free end touches a GND point a few
-millimetres away. Ours touched one of JP2's GND pins while the tip sat on T.VCC's solder joint,
+millimeters away. Ours touched one of JP2's GND pins while the tip sat on T.VCC's solder joint,
 both from the back of the board:
 
 ![The ground spring on T.VCC, from the back of the board](docs/img/plain_spring.jpg)
@@ -1843,6 +1855,8 @@ division. Unlike the probe at 1X below, the cable keeps the chip's fast changes:
 through it, against 81 mV to 84 mV through the 10X probe. If the jumper is off, under 2 % of the
 signal reaches the cable, and spa.py slows down without failing: our run climbed to M = 16 and had
 found five characters when we stopped it, 9 minutes in.
+
+![The jumper on JP2 and the coax cable from X1, drawn](docs/img/setup_coax.png)
 
 ![The coax cable from the SMA connector to channel 1](docs/img/plain_coax.jpg)
 
