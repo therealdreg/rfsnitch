@@ -202,14 +202,15 @@ class Spa(Aligner):
 def save(path, spa, positions, settings):
     """Each position's mean traces and results, for plotting. The file holds password,
     alphabet, sample_rate (samples per second), trigger_index, volts_per_div, offset (volts),
-    aligned and high_passed (False with --raw), lags (the samples each capture after the first
-    moved to line up with it) and, one entry per position, chosen, z, averages, start, departs
-    (-1 where not found), reference (the reference attempt's mean trace, volts) and candidates
-    (the 36 mean traces in alphabet's order, volts)."""
+    coupling and probe (the probe factor), aligned and high_passed (False with --raw), lags (the
+    samples each capture after the first moved to line up with it) and, one entry per position,
+    chosen, z, averages, start, departs (-1 where not found), reference (the reference attempt's
+    mean trace, volts) and candidates (the 36 mean traces in alphabet's order, volts)."""
     write_npz(path, password=''.join(p.chosen for p in positions), alphabet=ALPHABET,
               sample_rate=float(round(1.0 / spa.sample_interval)),
               trigger_index=spa.trigger_index, volts_per_div=settings.volts_per_div,
-              offset=settings.offset, aligned=not spa.raw, high_passed=not spa.raw,
+              offset=settings.offset, coupling=settings.coupling, probe=settings.probe,
+              aligned=not spa.raw, high_passed=not spa.raw,
               lags=np.array(spa.lags, float),
               chosen=np.array([p.chosen for p in positions]),
               z=np.array([p.z for p in positions]),
@@ -237,7 +238,7 @@ def main(argv=None):
     a = p.parse_args(argv)
     if not 1 <= a.averages <= MAX_AVERAGES:
         p.error(f'--averages: 1 to {MAX_AVERAGES}')
-    defaults(p, a, SETTINGS)
+    first = defaults(p, a, SETTINGS)
     if a.save:
         check_save(p, a)
     ctrl_c, saved = CtrlC(), []
@@ -248,14 +249,12 @@ def main(argv=None):
         target = PasswordTarget(a.port)
         target.reset()
         target.attempt(REFERENCE)
-        settings = replace(SETTINGS, channel=a.channel, volts_per_div=a.volts_per_div,
-                           trigger_level=a.trigger_level)
         if a.offset is None:
-            settings, _ = probe(scope, settings, lambda: target.attempt(REFERENCE),
+            settings, _ = probe(scope, first, lambda: target.attempt(REFERENCE),
                                 resync=target.resync, stopping=ctrl_c.stopping,
                                 check=lambda trace: target.check_quiet())
         else:
-            settings = replace(settings, offset=a.offset)
+            settings = replace(first, offset=a.offset)
         scope.configure(settings)
         spa = Spa(scope, target, a.averages, a.raw, stopping=ctrl_c.stopping)
 

@@ -29,8 +29,10 @@
 Ctrl+C and the one-line error messages.
 """
 import contextlib
+import math
 import os
 import sys
+from dataclasses import replace
 
 import numpy as np
 
@@ -38,7 +40,9 @@ from .errors import CaptureError
 
 TRIGGER_HINT = ('is the wire from the target\'s trigger pin, PC0 (A0 on an Arduino), on the '
                 'scope\'s EXT input, and the trigger level right?')
-SCOPE_OPTIONS = ('scope', 'offset', 'channel', 'volts_per_div', 'trigger_level')
+SCOPE_OPTIONS = ('scope', 'offset', 'channel', 'volts_per_div', 'trigger_level', 'probe')
+# AC coupling keeps the pin's steady 3 V out; at 0.05 V a division a few samples clipped
+PROBE_SETTINGS = dict(coupling='AC', probe=10.0, volts_per_div=0.1)
 
 
 def scope_spec(text):
@@ -47,29 +51,45 @@ def scope_spec(text):
 
 
 def add_scope_options(p, settings):
-    """--scope, --offset, --channel, --volts-per-div and --trigger-level. They default to None,
-    so that a command can tell whether they were given; defaults() fills them in."""
+    """--scope, --offset, --probe, --channel, --volts-per-div and --trigger-level. They default
+    to None, so that a command can tell whether they were given; defaults() fills them in."""
     p.add_argument('--scope',
                    help="auto (the default) tries the LAN address in RFSNITCH_SCOPE_LAN, then "
                         "USB; or give the scope's LAN address or a VISA resource")
     p.add_argument('--offset', type=float, metavar='VOLTS',
                    help="the scope's offset; by default it is centered on the target's traces")
+    p.add_argument('--probe', action='store_true', default=None,
+                   help="a 10X probe on the chip's VCC pin in place of the transformer and the "
+                        f"amplifier: {PROBE_SETTINGS['coupling']} coupling, "
+                        f"{PROBE_SETTINGS['probe']:g}X and {PROBE_SETTINGS['volts_per_div']:g} V "
+                        'a division')
     p.add_argument('--channel', type=int, metavar='N',
-                   help=f'the scope channel of the amplifier (default {settings.channel})')
+                   help=f'the scope channel of the amplifier or the probe (default '
+                        f'{settings.channel})')
     p.add_argument('--volts-per-div', type=float, metavar='VOLTS',
-                   help=f'the vertical scale of that channel (default {settings.volts_per_div})')
+                   help=f'the vertical scale of that channel (default {settings.volts_per_div}, '
+                        f"{PROBE_SETTINGS['volts_per_div']:g} with --probe)")
     p.add_argument('--trigger-level', type=float, metavar='VOLTS',
                    help=f'the trigger level on the EXT input (default {settings.trigger_level})')
 
 
 def defaults(p, a, settings):
-    """Fill in the scope options not given, and check them."""
+    """Fill in the scope options not given, check them, and return the settings to capture
+    with, the offset aside: the command's own, or with --probe those of a 10X probe in AC
+    coupling, with the channel, the volts per division and the trigger level given."""
+    base = replace(settings, **PROBE_SETTINGS) if a.probe else settings
     a.scope = 'auto' if a.scope is None else a.scope
     for name in ('channel', 'volts_per_div', 'trigger_level'):
         if getattr(a, name) is None:
-            setattr(a, name, getattr(settings, name))
-    if not a.volts_per_div > 0:
-        p.error('--volts-per-div: more than 0')
+            setattr(a, name, getattr(base, name))
+    if not (a.volts_per_div > 0 and math.isfinite(a.volts_per_div)):
+        p.error('--volts-per-div: a number more than 0')
+    for name in ('offset', 'trigger_level'):
+        value = getattr(a, name)
+        if value is not None and not math.isfinite(value):
+            p.error(f'--{name.replace("_", "-")}: a number of volts')
+    return replace(base, channel=a.channel, volts_per_div=a.volts_per_div,
+                   trigger_level=a.trigger_level)
 
 
 def check_save(p, a):

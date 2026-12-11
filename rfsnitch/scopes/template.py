@@ -42,11 +42,12 @@ What spa.py and cpa.py need from a driver:
   takes 5 us/div and the record from 5 us before the trigger to 65 us after it: at 8 MHz the
   first round's 16 S-box loads end about 44 us after the trigger, and most bytes leak more
   later, when the chip stores them and MixColumns reads them again. --channel,
-  --volts-per-div, --trigger-level and the offset change the rest. A scope that lacks one of
-  these (no 20 MHz limit, no EXT input, another number of divisions on its screen) needs
-  SETTINGS changed there, with the record still starting before the trigger and reaching 24 us
-  (spa.py) or 65 us (cpa.py) after it. Cut at 44 us, our bench's captures gave no AES key in
-  1000 traces.
+  --volts-per-div, --trigger-level and the offset change the rest, and --probe asks for AC
+  coupling at 1 Mohm, a probe factor of 10 and 0.1 V/div: raise SetupError for any of them the
+  scope cannot set. A scope that lacks one of these (no 20 MHz limit, no EXT input, another
+  number of divisions on its screen) needs SETTINGS changed there, with the record still
+  starting before the trigger and reaching 24 us (spa.py) or 65 us (cpa.py) after it. Cut at
+  44 us, our bench's captures gave no AES key in 1000 traces.
 - arm(), wait(timeout) and read(), in that order for each capture: the target works between
   arm() and wait().
 - code_range(): the lowest and highest code, where a sample is clipped.

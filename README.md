@@ -410,7 +410,9 @@ looks only at the power.
 
 ### Run the SPA yourself
 
-You need:
+You need what follows. With only an oscilloscope and two passive probes, see "With only an
+oscilloscope" near the end instead: it keeps the kit's 51 Ω shunt and needs no transformer and no
+amplifier.
 
 - An ATmega328P board with a 10 Ω shunt in the chip's supply, like the Notduino above. NewAE's CW304
   kit [1] comes with a 51 Ω shunt and no crystal: fit a 10 Ω resistor at R1, an 8 MHz crystal at Q1
@@ -597,6 +599,8 @@ macOS two can, and then each may get only part of what the chip sends.
   List All Devices. Never pick another device, such as the keyboard or the USB-serial adapter:
   WinUSB would replace that device's driver too, and the device would stop working until you put
   its driver back in Device Manager.
+
+  ![Zadig with the oscilloscope](docs/img/zadig_siglent.png)
 - Over USB on Linux, a udev rule (a file that tells Linux who may open a device) lets a normal user
   open it, and the dialout group the serial port; spa.py and cpa.py print both when they need them.
 - Over the LAN, give its address, for example `--scope 192.168.1.50` to spa.py and cpa.py and
@@ -701,7 +705,8 @@ If it does not work:
   pickup and the amplifier's power.
 - If spa.py says there is no trigger, check the probe on PC0 and on EXT.
 - If M keeps doubling, check the cables and the amplifier's power: in the runs of this README, M
-  stayed at 1 or 2.
+  stayed at 1 or 2 through the transformer and the amplifier, and went up to 16 through a probe
+  alone ("With only an oscilloscope").
 
 spa.py does all the steps above:
 
@@ -1059,6 +1064,718 @@ the alignment and the filter, `--save FILE` keeps the traces in a new NumPy file
 runs the attack again on such a file, with no oscilloscope or chip. Ctrl+C stops a run after the
 capture in progress. `venv\Scripts\python cpa.py --help` lists the others.
 
+## With only an oscilloscope
+
+The lessons above take the chip's current through a transformer and an amplifier. This part does
+the same attacks with less: a Notduino built from NewAE's kit with its 51 Ω shunt, an oscilloscope,
+a 10X probe on channel 1 and a second probe for the trigger. NewAE's guide describes this use,
+without their own capture hardware: "the SMA connector is used to connect to the regular
+oscilloscope" [1]. That connector carries the chip's end of the shunt, measured against GND, when a
+jumper joins pins 2 and 4 of JP2. We put the probe straight on that point instead, the T.VCC test
+point, and have not tried a cable from the SMA connector. The ideas are the ones of "How it works".
+Here is how to set it up, what changes in the captures, and two boards side by side: one with the
+kit's capacitors and one with only C1 after R5.
+
+![The whole bench](docs/img/plain_bench.jpg)
+
+The oscilloscope, the first Notduino with the two probes, and the serial adapter, the clear stick
+on the left, in a USB hub.
+
+### You need
+
+- A Notduino built from NewAE's CW304 kit [1] as NewAE ships it, with all its capacitors and its
+  51 Ω shunt at R1. The kit has no crystal: you add an 8 MHz crystal and two 22 pF capacitors
+  ("Build the board"). You solder, so you need a soldering iron and solder.
+- For JP6, the ISP header, a six-pin shrouded header: a box around the pins with a notch in one
+  side, which takes a keyed plug only one way round. The kit's parts list has none [1].
+- A USBasp [19] with an adapter from its 10-pin cable to 6 pins, for a new chip ("A new chip").
+- A USB-serial adapter that works at 3.3 V and has a DTR pin, as in "Run the SPA yourself".
+- An oscilloscope with an EXT trigger input, and two passive probes: one at 10X for channel 1,
+  one for the trigger. Ours is the Siglent SDS1202X-E, which spa.py and cpa.py drive; another
+  oscilloscope needs its driver first, as "Run the SPA yourself" says.
+- USB cables for the adapter, the USBasp and the oscilloscope, and jumper wires.
+
+### What to install on Windows
+
+- Python 3.11 to 3.15, the code and the Python packages, as "Get the code" and "Install the Python
+  packages" say.
+- avrdude 8.3 [9]: its Windows zip is `avrdude-v8.3-windows-x64.zip`, on
+  https://github.com/avrdudes/avrdude/releases/tag/v8.3. The same page has the builds for Linux and
+  macOS. "Load the firmware" says how to run it from the folder where you unzip it.
+- Zadig [11], for the USB driver of the USBasp ("A new chip" below) and of the oscilloscope ("Let
+  Python reach the oscilloscope").
+- The serial adapter's driver: if the adapter does not show up under Ports (COM & LPT) in Device
+  Manager (right-click the Start button, then Device Manager), install the driver of its chip's
+  maker. Ours has an FTDI chip: FTDI's VCP driver [25].
+
+Plug the oscilloscope's USB port, at its back, into the PC.
+
+### The steps
+
+1. Read "The board" and "The shunt's size", then build the board ("Build the board").
+2. Install the programs of "What to install on Windows".
+3. Write the chip's fuses and its bootloader with the USBasp ("A new chip").
+4. Wire the serial adapter and load the password firmware ("The serial adapter").
+5. Let Python reach the oscilloscope and check it with findscope.py, as "Let Python reach the
+   oscilloscope" in "Run the SPA yourself" says.
+6. Put the probes on and check T.VCC ("The probes").
+7. Run spa.py with `--probe` ("The SPA through the probe").
+8. Load the AES firmware and run cpa.py with `--probe` ("The CPA through the probe").
+
+The other parts compare these captures with those of the lessons, and our two boards with each
+other.
+
+### The board
+
+![The Notduino's schematic](stuff/cw304_schematic.png)
+
+This is the kit's schematic, by NewAE [1]; a copy is in [stuff/](stuff/), under the Apache License
+2.0. Points that carry the same name, such as VTARG, are joined. VTARG is the board's supply, which
+JP6 calls VTG, and the schematic's TID1 and TID2 on JP4 are the pins printed RXD and TXD on the
+board. The schematic names the chip's family; the kit's chip is an ATmega328P, which one data sheet
+covers with the others [5]. Follow the supply from JP4 pin 2, where the serial adapter feeds it, to
+the chip:
+
+1. C7, a 220 µF electrolytic capacitor [1], and C5 sit at the input, with the T.+3.3V test point.
+2. R5, 51 Ω, comes next.
+3. After R5 sit C6, the other 220 µF electrolytic, and the small ceramic capacitors C4, C3, C2 and
+   C1. C1 is at AVCC, which powers the chip's analog parts and its pins PC0 to PC3 [5], the
+   trigger pin among them; the board takes AVCC from this side of R1.
+4. Then R1, the shunt, drawn just above JP2, and the chip's VCC pin, pin 7, with the T.VCC test
+   point. Between R1 and the chip there is no capacitor at all.
+
+An electrolytic capacitor stores much more charge than a small ceramic one. Its two legs are not
+the same: the one marked "−" goes to GND. Large capacitors on a supply, like C6 and C7, are called
+bulk capacitors.
+
+R5 and C6 make a filter. C6 needs a lot of charge to change its voltage, and R5 lets only a small
+current through to bring it, so a fast wiggle of the supply is over before C6's voltage can follow
+it. With 51 Ω and 220 µF the filter starts to weaken changes from about 14 Hz on,
+1 / (2π × 51 Ω × 220 µF), where π is about 3.14, and the faster a change, the less of it gets
+through.
+
+The capacitors after R5 are there for the chip. Each time the current into its VCC pin jumps, they
+give it the extra current through R1, and R5 tops them up slowly. So every jump of that current
+goes through R1 and shows at T.VCC. A capacitor between R1 and the chip would give the jumps
+itself, and they would not go through R1: the shunt would see only their average. That is why all
+the capacitors are on the supply's side of the shunt and none on the chip's side. The current
+into AVCC, the trigger pin's included, comes from R1's other end and does not go through R1.
+
+"The transformer" in "How it works" names the drawback of a probe that measures against GND: it
+also sees any movement of the whole supply. Here the capacitors keep the supply's end of R1 nearly
+still, so what moves T.VCC is mostly the chip; "Along the supply" below shows it on our board.
+
+### The shunt's size
+
+The kit's shunt is 51 Ω, five times the 10 Ω of the lessons above: each milliampere of the chip
+makes 51 mV across it, not 10 mV, and more current pulls T.VCC down. With no amplifier, the probe
+needs all the signal it can get, so the larger shunt suits this setup.
+
+That voltage comes out of the chip's supply. Our serial adapter gives about 3.2 V, and T.VCC read
+3.07 V on a multimeter (3.08 V on the oscilloscope in DC): R5 and R1 take the rest, and each jump
+of the chip's current pulls T.VCC down a little more, for a moment. The data sheet lets the chip
+run at up to 4 MHz from 1.8 V, 10 MHz from 2.7 V and 20 MHz from 4.5 V, and in between the voltage
+it needs rises evenly, so at 8 MHz it needs 2.4 V [5]. The fuses that "A new chip" writes also
+make it reset itself when its supply falls below a level between 2.5 V and 2.9 V, which depends on
+the chip [5]. A larger shunt, or more current through it, brings T.VCC closer to those limits: an
+LED on one of the chip's pins, or a faster clock, which takes more current and needs more voltage,
+3.8 V at 16 MHz by the same reckoning. Below them, the chip resets, or runs where its data sheet
+promises nothing. With an amplifier to make the signal bigger, the lessons above use 10 Ω and leave
+the chip more of its supply. "The probes" says how to check T.VCC.
+
+### Build the board
+
+Solder the kit as the "Kit Assembly" part of NewAE's guide says [1]. The kit's five 100 nF ceramic
+capacitors fill C1 to C5, although the schematic marks C3 to C5 as 1u. Some parts go in one way
+round only [1]:
+
+- The flat edge of each LED goes on the flat mark printed on the board.
+- C6 and C7 have their negative leg marked on their side. It goes in the hole with the "−" mark, a
+  short bar printed by one of the two holes, so that the negative legs of the two face each other.
+- The 20-pin shrouded header goes with its notch on the mark printed on the board.
+
+Solder the 28-pin socket with its notch on the notch printed at one end of IC1's outline, and put
+the chip in with its notch at that same end. Then add what the kit lacks: an 8 MHz crystal at Q1
+and two 22 pF capacitors at C8 and C9, parts with wire legs (through-hole), as in the photos, and
+the six-pin shrouded header at JP6. Solder that header with its notch toward the USR button, S1, as
+on ours in the photo below: the six-pin plug of our USBasp's adapter has a key that fits the notch,
+so it goes in only one way. With plain pins at JP6 the plug fits either way round, which is why
+"You need" asks for the shrouded header.
+
+A test point is a hole in the board where you solder something for a probe's hook to hold. NewAE's
+guide says the test points "can be made using a cut-off resistor lead" [1]: a loop of it soldered
+into the hole. Ours have loops at T.VCC, T.TRIG, T.+3.3V and two GND points, one next to the RST
+button and one next to X1.
+
+Put no jumper on JP2, JP8 or JP9. A jumper is a small plastic cap that joins two pins. NewAE's
+guide asks to remove the jumpers of JP8 and JP9 when a crystal is fitted [1], and the probe needs
+none on JP2: there a jumper joins the chip's end of R1 to the SMA connectors, or shorts R1.
+
+![The shrouded header on JP6](docs/img/plain_icsp.jpg)
+
+The shrouded header on JP6, its notch toward the USR button. This is our first board, with jumpers
+on JP2 and JP9 that you leave off.
+
+### A new chip: fuses and a bootloader
+
+A new ATmega328P runs on its own clock inside, at 1 MHz, and has no bootloader. So, once, an ISP
+programmer writes its fuses and a bootloader, optiboot; from then on the firmware goes in through
+the serial adapter, as in the lessons above. Ours is a USBasp [19]. Its 10-pin cable goes through a
+small adapter to 6 pins into JP6, the ISP header, the right way round as "Build the board" says.
+The USBasp powers the board through JP6, at 5 V on its original design, with its Power target
+jumper closed [19]. So if the serial adapter is on JP4, take its wires off first: with both on the
+board, the USBasp's 5 V would reach the adapter.
+
+![The USBasp on the ISP header, JP4 empty](docs/img/plain_isp.jpg)
+
+The probes in the photo are left from other runs; this step does not need them.
+
+On Windows the USBasp needs a USB driver: we use WinUSB, which Zadig [11] installs. Plug the USBasp
+into the PC and open Zadig. Choose Options, List All Devices, and leave the other options as they
+are. Pick USBasp in the list and check that its USB ID reads 16C0 05DC. Set the box to the right
+of the green arrow to WinUSB, and click the big button: Install Driver when the USBasp has no
+driver, Replace Driver when it has another one, or Reinstall Driver when it has WinUSB already, as
+ours had (Upgrade Driver or Downgrade Driver when its WinUSB is another version). The small arrow
+on the button opens other choices; you do not need them.
+
+![Zadig's Options menu](docs/img/zadig_list_all.png)
+
+![Zadig with the USBasp](docs/img/zadig_usbasp.png)
+
+The bootloader is `optiboot_atmega328.hex` of the Arduino AVR core 1.8.8: open [24] and save the
+file with GitHub's Download raw file button. If your browser puts it in your Downloads folder, move
+it into the `rfsnitch` folder. Then check its SHA-256, a fingerprint of the file's bytes, which
+must read `3fe5f1e25110ba20ca8ec7b520c1146417bcf864c80ebd960edeb16efa5b9a61`: in PowerShell,
+`Get-FileHash optiboot_atmega328.hex` prints it with capital letters; on Linux,
+`sha256sum optiboot_atmega328.hex`; on macOS, `shasum -a 256 optiboot_atmega328.hex`. It is built
+for 16 MHz and 115200 baud, so on our 8 MHz crystal it talks at about 57600 baud, the speed of the
+avrdude commands of the lessons.
+
+Run this part's commands from the `rfsnitch` folder, with avrdude's full path as "Load the
+firmware" says. In PowerShell a path with spaces needs quotes and `&` in front, as in
+`& "C:\my tools\avrdude.exe" -c usbasp ...`. First, read the chip, to see that the USBasp reaches
+it. Ours, on a new chip:
+
+```
+avrdude -c usbasp -p m328p -B 125 -U lfuse:r:-:h -U hfuse:r:-:h -U efuse:r:-:h -U lock:r:-:h
+```
+
+```
+Set SCK frequency to 8000 Hz
+Error: cannot set sck period; please check for usbasp firmware update
+
+Processing -U lfuse:r:-:h
+Reading lfuse memory ...
+Writing 1 byte to output file <stdout>
+
+0x62
+Processing -U hfuse:r:-:h
+Reading hfuse memory ...
+Writing 1 byte to output file <stdout>
+
+0xd9
+Processing -U efuse:r:-:h
+Reading efuse memory ...
+Writing 1 byte to output file <stdout>
+
+0xff
+Processing -U lock:r:-:h
+Reading lock memory ...
+Writing 1 byte to output file <stdout>
+
+0xff
+Avrdude done.  Thank you.
+```
+
+lfuse 0x62, hfuse 0xD9 and efuse 0xFF are the data sheet's defaults [5]. `-B 125` slows the
+USBasp's clock for a chip that runs at 1 MHz. Ours has an older firmware that cannot change it,
+which is what the `Error: cannot set sck period` line says, and it read the new chip anyway. If
+yours prints that line and cannot read the chip, close its slow clock jumper: the original USBasp's
+Readme calls it J3 and asks for it when the chip's clock is under 1.5 MHz [19]. If avrdude still
+cannot reach the chip, check the plug on JP6 and the Power target jumper.
+
+Then write the fuses and optiboot. **This erases the whole chip, and lfuse 0xFF runs it from the
+crystal: fit the 8 MHz crystal and its two 22 pF capacitors first.** With this fuse and no crystal
+the chip has no clock: it runs nothing, and the USBasp cannot reach it until a crystal is in place.
+
+```
+avrdude -c usbasp -p m328p -B 125 -U efuse:w:0xFD:m -U hfuse:w:0xDE:m -U lfuse:w:0xFF:m -U flash:w:optiboot_atmega328.hex:i
+```
+
+```
+Set SCK frequency to 8000 Hz
+Error: cannot set sck period; please check for usbasp firmware update
+Set SCK frequency to 8000 Hz
+Error: cannot set sck period; please check for usbasp firmware update
+
+Processing -U efuse:w:0xFD:m
+Reading 1 byte for efuse from input file 0xFD
+Writing 1 byte (0xFD) to efuse, 1 byte written, 1 verified
+
+Processing -U hfuse:w:0xDE:m
+Reading 1 byte for hfuse from input file 0xDE
+Writing 1 byte (0xDE) to hfuse, 1 byte written, 1 verified
+
+Processing -U lfuse:w:0xFF:m
+Reading 1 byte for lfuse from input file 0xFF
+Writing 1 byte (0xFF) to lfuse, 1 byte written, 1 verified
+
+Processing -U flash:w:optiboot_atmega328.hex:i
+Reading 502 bytes for flash from input file optiboot_atmega328.hex
+Writing 502 bytes to flash
+Writing | ################################################## | 100% 0.40s
+Reading | ################################################## | 100% 0.27s
+502 bytes of flash verified
+
+Avrdude done.  Thank you.
+```
+
+lfuse 0xFF runs the chip from the crystal, hfuse 0xDE starts it in the bootloader, and efuse 0xFD
+turns on the reset at low voltage of "The shunt's size" [5].
+
+Now unplug the USBasp and take it off JP6. Many USBasps, ours too, power the board at 5 V; the
+attacks run at 3.3 V, from the serial adapter, with the chip at 8 MHz from its crystal. So wire the
+serial adapter to JP4 as "The serial adapter" says, and plug it in. Load firmware from now on
+through it, with the commands below: the USBasp command of "Load the firmware" writes hfuse 0xD9
+and erases optiboot.
+
+### The serial adapter
+
+![The USB-serial adapter on the Notduino](docs/img/plain_uart.jpg)
+
+Ours is a DSD TECH SH-U09C5, a USB-serial adapter with an FTDI chip that works at 5 V, 3.3 V, 2.5 V
+or 1.8 V: a jumper inside its clear case picks the voltage, and it goes on the position marked 3V3.
+Its 3.3 V output also powers the board, so the board needs no other supply. With the adapter
+unplugged from the PC, four wires of its six-wire cable go to JP4, the five-pin header marked GND,
+3V3, TXD, RXD and RST, by the names printed on both: GND to GND (pin 1), VCC to 3V3 (pin 2), TXD
+to RXD (pin 4) and RXD to TXD (pin 3). RTS and CTS stay unconnected. Its DTR pin is on a header
+inside the case, so open the case to reach it: the white wire in the photo below is on it, and it
+goes straight to RST, JP4 pin 5, with no capacitor.
+
+![Where the DTR wire comes from](docs/img/plain_dtr.jpg)
+
+The pins inside the case are named on the back of the adapter's board, two holes and two names a
+row, so check the pin you pick with miniterm, as below.
+
+![The names on the back of the adapter's board](docs/img/plain_dtr_back.jpg)
+
+With no capacitor, the chip stays in reset for as long as DTR is on. avrdude 8.3, spa.py and cpa.py
+switch DTR on and off to restart the chip, so they work as in the lessons; avrdude before 7.2 keeps
+DTR on while it works, and then the chip stays in reset. The 100 nF capacitor of the lessons works
+too. Load the password firmware from the `rfsnitch` folder. COM5 is an example: put your adapter's
+port in its place, as "Load the firmware" says.
+
+```
+cd firmware\password
+avrdude -c arduino -P COM5 -b 57600 -p m328p -D -U flash:w:password_8mhz.hex:i
+cd ..\..
+```
+
+Ours ended like this:
+
+```
+Error: programmer is not responding
+Warning: attempt 1 of 10: not in sync: resp=0x00
+Reading 454 bytes for flash from input file password_8mhz.hex
+Writing 454 bytes to flash
+Writing | ################################################## | 100% 0.24s
+Reading | ################################################## | 100% 0.22s
+454 bytes of flash verified
+
+Avrdude done.  Thank you.
+```
+
+The `Error` and `Warning` lines at the start do no harm, as in "Load the firmware". miniterm is
+different from avrdude: it switches DTR on when it opens the port, and then the chip stays in
+reset, silent, until the terminal closes. Give it `--dtr 0`, which keeps DTR off:
+
+```
+venv\Scripts\python -m serial.tools.miniterm --dtr 0 COM5 38400
+```
+
+On Windows the chip does not restart then, so `password` does not show: type a password and press
+Enter (nothing shows while you type), and it answers `OK` or `FAIL`. On Linux and macOS, opening the
+port may restart it, and then `password` shows first. Ctrl+] closes miniterm. To check that the
+white wire is on DTR#, open miniterm once without `--dtr 0` and type a password: the chip must stay
+silent, held in reset, and answer again once you open it with `--dtr 0`. Close miniterm before you
+run avrdude, spa.py or cpa.py.
+
+### The probes
+
+Put the probes on with the board off: unplug the serial adapter from the PC first, as "Wire it"
+says for every wire. Each probe's ground clip is joined to the oscilloscope's ground, so put it only
+on a GND point.
+
+![The probe on the T.VCC test point](docs/img/plain_probe.jpg)
+
+Switch a passive probe to 10X and plug it into channel 1. If the 50 Ω terminator of the lessons is
+on channel 1, take it off: a passive probe is made for the oscilloscope's own input. If you have
+never used the probe, compensate it first, as the oscilloscope's manual says: put its tip on the
+probe compensation output and its ground clip on the ground terminal under it, press Auto Setup, and
+turn the screw in the small hole on the probe with a plastic screwdriver until the wave's corners
+are square, neither rounded nor peaked. Then put its tip on the T.VCC test point, the chip's end of
+R1, and its ground clip on the GND test point next to the RST button, as in the photo.
+
+Channel 1 runs in AC coupling, which puts a capacitor in the oscilloscope's input: the steady
+3.07 V stays out, and only the changes come through, at 0.1 V a division. spa.py and cpa.py set this
+up when you add `--probe`: channel 1 in AC coupling, the probe at 10X and 0.1 V a division. They
+tell the oscilloscope that the probe is at 10X, so that the screen shows the voltage at its tip;
+they cannot move the switch on the probe. This is channel 1's coupling; the trigger menu's Coupling
+stays at DC, as "Let Python reach the oscilloscope" says.
+
+Check that the probe's hook holds the metal of the test point. Twice ours did not: once it moved in
+the middle of a run, and once after we had soldered next to it, until we cleaned the test point.
+Both times the signal fell to less than half at once, with the same shape, and came back once the
+hook held the metal again. A sign of it before a run: the first `auto offset` line shows a much
+narrower range. On our second board, with the LED off, that line read -0.096 to +0.056 V with the
+hook on the metal, and -0.056 to +0.028 V the time we had soldered next to it.
+
+![The trigger probe on T.TRIG](docs/img/plain_trigger.jpg)
+
+Switch the second probe to 1X and plug it into the EXT input. Put its tip on the T.TRIG test point,
+which is the chip's pin PC0, and its ground clip on the same GND test point as the first probe's.
+
+Then plug the serial adapter back into the PC and check T.VCC with the firmware running, with a
+multimeter or on the oscilloscope. On the oscilloscope, press Auto among the trigger buttons, so
+that the screen runs although the chip sends no trigger while it waits. Then press the channel 1
+button, set Coupling to DC and Probe to 10X (at its default, 1X, the screen shows a tenth of the
+voltage), turn the scale to 1 V a division, press Measure, then Type, turn the knob to Mean and
+push it. "Run the SPA yourself" asks for 3.0 V or more. If yours reads less, check that the adapter
+is set to 3.3 V.
+
+### The SPA through the probe
+
+The chip still has the password firmware of "The serial adapter". Add `--probe` to spa.py:
+
+```
+venv\Scripts\python spa.py --port COM5 --probe
+```
+
+A real run on our first board, with no LED:
+
+```
+scope: Siglent Technologies SDS1202X-E over USB (USB0::62701::60986::<serial number>::0::INSTR)
+auto offset, probe at +0 V: -0.156 to +0.124 V (-0.112 to +0.100 V at 0.05 and 99.95 %), the larger peaks negative, 1.2 times the others
+auto offset: +0 V, the window -0.500 to +0.496 V
+position 0: 'm' at 3.5 sigma, M = 1, 5 s
+no character stands out at position 0: again with M = 2, 74 captures, about 11 s
+position 0: 'c' at 2.1 sigma, M = 2, 11 s
+no character stands out at position 0: again with M = 4, 148 captures, about 21 s
+position 0: 'm' at 3.0 sigma, M = 4, 21 s
+no character stands out at position 0: again with M = 8, 296 captures, about 42 s
+position 0: 'd' at 3.8 sigma, M = 8, 42 s
+no character stands out at position 0: again with M = 16, 592 captures, about 84 s
+position 0: 'd' at 7.5 sigma, M = 16, 84 s
+position 1: 'r' at 10.6 sigma, M = 16, 84 s
+position 2: '3' at 9.4 sigma, M = 16, 84 s
+position 3: 'g' at 13.5 sigma, M = 16, 84 s
+position 4: 'c' at 9.8 sigma, M = 16, 84 s
+position 5: 'l' at 11.8 sigma, M = 16, 84 s
+position 6: '4' at 14.9 sigma, M = 16, 84 s
+password: dr3gcl4
+4699 captures in 666 s
+alignment: the captures moved up to 10.09 ns, with a standard deviation of 1.90 ns
+```
+
+In the `auto offset` lines, "probe" means the few trial captures that spa.py takes first, not the
+10X probe, and "the larger peaks negative, 1.2 times the others" means that the trial captures
+reach 1.2 times further below their middle than above it. A position line under 5 sigma, followed
+by `no character stands out`, is only the leader so far. The password came out, but it took 4,699
+captures and 666 s, 11 minutes, against 259 captures and 37 s through the transformer and the
+amplifier (the run of the SPA lesson's "Run the attack"). On the first position no candidate stood
+5 standard deviations above the others until M = 16, the average of 16 captures per attempt; at
+M = 8 the right `d` already led, at 3.8 sigma, but not by enough. spa.py keeps the M it reached, so
+the six other positions went at M = 16 from the start, 84 s each. `--averages 16` starts there from
+the first position.
+
+![The first character through the probe, at 1 and at 16 captures](docs/img/plain_2_first_character.png)
+
+The gray band is the 35 wrong candidates drawn on top of each other, so it is wider than any one of
+them. With one capture per attempt the right `d` hides among them: from 3.5 µs to 8 µs it moves up
+to 104 mV away from the reference, and the noise moves the wrong ones up to 164 mV. With the average
+of 16 captures the noise shrinks, and `d` stands out: up to 56 mV, against 32 mV at most for the
+others.
+
+### What the probe sees
+
+![The check of "0" through the probe and through the amplifier](docs/img/plain_1_probe_and_lna.png)
+
+The top panel is the probe on T.VCC of our first board; the middle one, the same probe with its tip
+on GND next to its own ground clip; the bottom one, the Notduino of the lessons through its
+transformer and amplifier. All three are captures of the same firmware checking the wrong password
+"0", drawn as they came. The first two points' numbers are over the check, from 2.6 µs to 8 µs
+after the trigger, after spa.py's filter and alignment:
+
+- The size. The average of 64 captures moves T.VCC about 104 mV from its lowest to its highest
+  point. At the oscilloscope's input that is 10 mV, because a 10X probe divides by 10. Through the
+  transformer and the amplifier the oscilloscope sees about 1,120 mV.
+- The noise. A typical capture, the median one, strays from the average by 8.8 mV rms through the
+  probe, and by 13.9 mV through the amplifier. So the probe's signal is about 12 times its noise,
+  and the amplifier's about 80 times. Averaging 16 captures divides random noise by 4, the square
+  root of 16, and that is still short of the amplifier's single capture: the SPA above reached 7.5
+  to 14.9 sigma at M = 16, the amplifier's run 21.0 to 33.7 at M = 1.
+- Where the noise comes from. With its tip on GND, where there is nothing to measure, the probe
+  still shows 5.0 mV rms in each capture, after the filter but before the alignment, against 9.1 mV
+  on T.VCC (8.8 mV once lined up). Split by frequency, a typical capture on T.VCC carries 8.2 mV rms
+  above 20 MHz and 4.0 mV from 0.5 MHz to 20 MHz. About 2.2 mV of the fast part is the
+  oscilloscope's own noise: it is spread evenly up to 250 MHz, the highest frequency these captures
+  can show, far above the 20 MHz limit, and it is the same in all our captures at spa.py's 0.1 V a
+  division. The 10X probe divides the chip's signal by 10 before the oscilloscope adds that noise,
+  so at the probe tip it counts ten times. Most of the rest sits in two places. One is a line around
+  24 MHz, a single frequency: three times the chip's clock, but it does not keep step with the
+  chip's work, and we have not found its source. The other is from 80 MHz to 110 MHz, where the
+  strongest line is at 87.8 MHz, in the FM radio band (87.5 MHz to 108 MHz in most countries), with
+  others from 92.6 MHz to 106.1 MHz in our runs. Those are most likely FM stations, which the
+  probe's wires pick up like an antenna, and the oscilloscope's 20 MHz limit weakens them without
+  taking them out.
+- Two spikes. With the tip on GND the average stays within about 12 mV except at the two edges of
+  the trigger pulse, where it jumps by about 60 mV. They come with the trigger pin's switching, not
+  with the check, and the same two spikes sit at 0 µs and 2.25 µs in the top panel.
+- The direction. More current pulls T.VCC down, so the probe shows the chip's work as dips. Our
+  transformer, connected the other way round, shows dips too; the right way round it would show
+  peaks.
+
+### Along the supply
+
+![The check of "0" at three points of the supply](docs/img/plain_3_along_the_supply.png)
+
+Here the probe moved along the supply of our first board while the chip ran the same check. From
+2.6 µs to 8 µs the average moves by 2.1 mV rms at T.+3.3V, where the supply comes in, about as
+little as the 1.8 mV with the tip on GND; by 2.9 mV at R1's other end, after R5 and C6; and by
+18.8 mV at T.VCC, after the shunt. These are rms values, a kind of average size, so they come out
+smaller than spans from lowest to highest such as the 104 mV of "What the probe sees". Between the
+trigger's edges the capacitors hold the supply's end of R1 still, and the chip's current shows
+after the shunt. At T.+3.3V the supply already came in about as quiet as with the tip on GND, so
+these captures cannot show the R5 and C6 filter at work. The spikes at the trigger's edges show at
+every point: about 60 mV at T.+3.3V, as with the tip on GND, and about 130 mV at R1's other end,
+which also feeds AVCC and the trigger pin.
+
+### The CPA through the probe
+
+Load the AES firmware through the serial adapter, as "Load the firmware" in the CPA lesson says:
+
+```
+cd firmware\aes
+avrdude -c arduino -P COM5 -b 57600 -p m328p -D -U flash:w:aes_8mhz.hex:i
+cd ..\..
+```
+
+To check it, open miniterm with `--dtr 0`, as for the password firmware. Nothing shows at first:
+type 32 hexadecimal digits and press Enter (nothing shows while you type), and it answers the
+ciphertext, then `pt: `. With the lessons' key, 32 zeros give `b55522f3dd5d9d20324cd8b80f508af8`.
+On Linux and macOS, opening the port may restart the chip, and then `aes` and `pt: ` show first.
+Close miniterm. The default of 1,000 traces was not enough on our first board, so give cpa.py
+more:
+
+```
+venv\Scripts\python cpa.py --port COM5 --probe --traces 10000 --every 100
+```
+
+`--every 100` runs the attack every 100 traces in place of 50: each attack takes all the traces so
+far, so fewer attacks save time, and the run prints half the lines. If the key has not checked out
+at 10,000 traces, cpa.py stops and says so. We have not timed a run that goes to 10,000 traces.
+Near the end it needs about 2 GB of memory: each trace is 17,500 samples of 4 bytes, so 10,000 of
+them take 0.7 GB, and cpa.py holds three copies of them during each attack. A real run on our first
+board, with no LED:
+
+```
+scope: Siglent Technologies SDS1202X-E over USB (USB0::62701::60986::<serial number>::0::INSTR)
+auto offset, probe at +0 V: -0.220 to +0.136 V (-0.136 to +0.092 V at 0.05 and 99.95 %), the larger peaks negative, 1.2 times the others
+auto offset: +0.02 V, the window -0.520 to +0.476 V
+100 traces: f8690f9d047a061f0d6214e4b2630a2a does not check out, 17 s
+200 traces: 82bc944a63303e17f2e1b2332d456179 does not check out, 34 s
+300 traces: 6416d097637dd15b34d146332d45af79 does not check out, 51 s
+400 traces: 647e1fbe63d6c7aa344063332d1dad79 does not check out, 68 s
+500 traces: 64748c03636cc76d344063332d6bba79 does not check out, 85 s
+600 traces: 64f5d4c3636c346d344063332d6b6579 does not check out, 103 s
+700 traces: 645e33e3636c342d343063332d6b6579 does not check out, 119 s
+800 traces: 64723367636ccf2d34ba63332d6b6579 does not check out, 137 s
+900 traces: 64723c67636ccf2d343063332d6b6579 does not check out, 154 s
+1000 traces: 64723367636ccf2d343063332d6b6579 does not check out, 171 s
+1100 traces: 64723367636ccf2d343063332d6b6579 does not check out, 189 s
+1200 traces: 6472c267636ccf2d343063332d6b6579 does not check out, 207 s
+1300 traces: 64723367636ccf2d343063332d6b6579 does not check out, 225 s
+1400 traces: 64723367636ccf2d34fc63332d6b6579 does not check out, 244 s
+1500 traces: 64723367636c342d34b563332d6b6579 does not check out, 262 s
+1600 traces: 64723367636c342d34b563332d6b6579 does not check out, 280 s
+1700 traces: 64723367636c342d349663332d6b6579 does not check out, 299 s
+1800 traces: 64723367636c342d340f63332d6b6579 does not check out, 318 s
+1900 traces: 64723867636c342d340f63332d6b6579 does not check out, 339 s
+2000 traces: 64723367636c342d340f63332d6b6579 does not check out, 358 s
+2100 traces: 64723367636c342d340f63332d6b6579 does not check out, 377 s
+2200 traces: 64723367636c342d347663332d6b6579 does not check out, 399 s
+2300 traces: 64723867636c342d347663332d6b6579 does not check out, 420 s
+2400 traces: 64723867636c342d344563332d6b6579 does not check out, 440 s
+2500 traces: 64723867636c342d343063332d6b6579 does not check out, 459 s
+2600 traces: 64723867636c342d343063332d6b6579 does not check out, 479 s
+2700 traces: 64723367636c342d347663332d6b6579 does not check out, 499 s
+2800 traces: 64723367636c342d347663332d6b6579 does not check out, 520 s
+2900 traces: 64723367636c342d347b63332d6b6579 does not check out, 540 s
+3000 traces: 64723367636c342d343063332d6b6579 checks out, 563 s
+byte  guess  peak |r|  best wrong  at (us)
+   0     64     0.267       0.118    31.29
+   1     72     0.191       0.100    37.78
+   2     33     0.116       0.106    33.66
+   3     67     0.166       0.106    63.03
+   4     63     0.365       0.129    34.54
+   5     6c     0.203       0.112    43.54
+   6     34     0.138       0.115    45.28
+   7     2d     0.185       0.115    47.15
+   8     34     0.355       0.116    38.03
+   9     30     0.105       0.097    56.03
+  10     63     0.239       0.107    51.54
+  11     33     0.288       0.104    47.03
+  12     2d     0.362       0.123    41.04
+  13     6b     0.174       0.110    44.15
+  14     65     0.245       0.130    59.66
+  15     79     0.335       0.164    46.53
+key: 64723367636c342d343063332d6b6579
+key as text: dr3gcl4-40c3-key
+found with 3000 traces in 563 s
+alignment: the captures moved up to 16.29 ns, with a standard deviation of 2.97 ns
+```
+
+Each key is 16 pairs of hexadecimal digits, byte 0 first. The key came out after 3,000 traces and
+563 s, against 200 traces and 33 s through the transformer and the amplifier. Here the right
+guesses peak at |r| 0.105 to 0.365, there at 0.400 to 0.908: the same leak under more noise
+correlates less, and the weaker the correlation, the more traces it takes for the right guess to
+stand clear of the 255 wrong ones. Byte 9, the tenth pair, was the last to come right: at 3,000
+traces its right guess peaks at 0.105, and its best wrong one at 0.097.
+
+### A second board, with only C1 on its supply
+
+![The second Notduino](docs/img/plain_nobulk.jpg)
+
+Our second Notduino has R1 of 51 Ω like the first, R5 and the 8 MHz crystal, but C2 to C7 are left
+out, so of the supply's capacitors only C1, 100 nF, remains, after R5. A two-pin socket in C3's
+holes holds the LED of the next part. Its chip was new: the one whose fuses "A new chip" reads. No
+jumper sits on JP2, JP8 or JP9, as "Build the board" asks; the first board ran with jumpers on
+JP2's pins 2 and 4, which take T.VCC to the two SMA connectors, and on JP9. The serial adapter and
+the probes go where they went on the first board.
+
+With the LED off, the SPA found the password at M = 1: 259 captures in 38 s, the fewest spa.py takes
+for 7 characters (a reference and 36 candidates a position), as through the transformer and the
+amplifier, but at 5.5 to 10.4 sigma against 21.0 to 33.7. Two later runs stayed at M = 1 too, at
+14.1 to 30.2 sigma. The CPA found the key from 800 traces in 133 s. The chip's signal at T.VCC is a
+little smaller than on the first board, 87 mV against 104 mV over the check, but each capture
+carries less noise: 3.7 mV rms against 8.8 mV. Most of the difference is fast: before the alignment,
+a typical capture carries 3.4 mV above 20 MHz, against the first board's 8.2 mV, and 2.0 mV from 0.5
+MHz to 20 MHz, against 4.0 mV. How much radio the wires pick up depends on how they lie and what is
+near them: on this one board, without C6, the noise above 20 MHz, the oscilloscope's own 2.2 mV
+included, ranged from 2.6 mV to 3.7 mV between our runs. So we cannot say which difference between
+the two boards counts most: their wires, their chips, their jumpers, their capacitors or the hour.
+Build the kit as NewAE ships it, as "You need" says: this second board is an experiment. The next
+part tests a bulk capacitor alone.
+
+### Noise on purpose: the LED
+
+You do not need to make noise like ours: we add it only so that you can see captures with
+different noise, compare them and see what each change does. On the second board the LED's long
+leg (the anode) sits in the hole of C3's socket nearer R1, on the supply between R5 and R1. Its
+short leg goes by the white wire to IO7 of the Bus Pirate 6, whose GND wire goes to the board's
+GND: ours is on one of JP2's GND pins, 5 and 6 on the schematic, and the GND test point next to X1
+is GND too, and easier to find. "Noise, and why we average" explains the LED, and "Add the noise"
+sets it blinking at 100 kHz.
+
+"Run the SPA yourself" puts a wire in R5's place before the LED goes on. Here we kept R5 at 51 Ω,
+because the mountains below come from it. The LED's current goes through R5 too and pulls T.VCC
+down: in DC it read 3.08 V on average with the LED off, and 2.91 V with it blinking. Smoothed, each
+point replaced by the average of the 250 ns around it, T.VCC stayed under 2.9 V with the LED
+blinking for about 5 µs of every 10 µs, down to about 2.8 V. That is below the 3.0 V that "Run the
+SPA yourself" asks for. The reset at low voltage of "The shunt's size" acts on drops that last more
+than 2 µs [5], so a chip whose level sits near 2.9 V may reset. Ours kept running.
+
+![The LED in C3's socket](docs/img/plain_nobulk_led.jpg)
+
+![The second board with the LED and the Bus Pirate 6](docs/img/plain_nobulk_bench.jpg)
+
+With the LED blinking, the oscilloscope shows mountains: T.VCC climbs and falls every 10 µs, with
+the chip's fast wiggles on top. Here at 5 µs a division, the time base cpa.py leaves on the
+oscilloscope, where seven of them fit on the screen (spa.py's 2 µs a division shows fewer and wider
+ones):
+
+![The LED blinking: mountains](docs/img/plain_screen_led_on.jpg)
+
+With the LED off, the same screen shows only the chip's wiggles, on a flat line:
+
+![The LED off: no mountains](docs/img/plain_screen_led_off.jpg)
+
+Why the mountains, and why they go away when the LED stops: the LED takes its current from the
+supply between R5 and R1, the same point that feeds R1 and the chip. On this board only C1's
+100 nF sits there. When IO7 goes low and the LED lights, its current comes out of C1, faster than
+R5 can bring it back, so the voltage there slides down; when IO7 goes high and the LED goes dark,
+R5 fills C1 up again, and the voltage slides back up. T.VCC sits on the other side of R1 from that
+point, so it slides with it, 100,000 times a second. Each slide lasts 5 µs, until the LED switches
+again. The climb curves as a capacitor filling through a resistor does, on a time scale of
+51 Ω × 100 nF = 5.1 µs; the fall is faster, because the lit LED drains C1 too. With the LED off,
+nothing on the supply switches like that: the point moves only with the chip's own current, and the
+probe sees the chip's work and the noise.
+
+![The LED's mountains at T.VCC, and a bulk capacitor](docs/img/plain_4_led_mountains.png)
+
+Smoothed the same way, which leaves the chip's wiggles out (250 ns are two ticks of its clock), each
+capture spans about 46 mV with the LED off and about 200 mV with it on. Then we soldered a 220 µF
+electrolytic at C6: with the LED on, captures taken the same way span about 33 mV, and the mountains
+are gone. The LED's current now comes out of the big capacitor, whose voltage hardly moves.
+
+With the LED on and no bulk capacitor, the SPA needed M = 4: 1,147 captures in 163 s. The CPA took
+2,200 traces and 397 s. Each capture carried 5.0 mV rms of noise after spa.py's filter, against
+3.7 mV with the LED off: the filter, which weakens what is slower than 0.5 MHz and takes away
+almost all of what is slower than 0.3 MHz, takes most of the 100 kHz mountains out.
+
+With 220 µF at C6, one run each:
+
+| Second board, 220 µF at C6 | LED off | LED at 100 kHz |
+|---|---|---|
+| SPA | M rose from 1 to 8: 2,035 captures in 288 s | M rose from 1 to 8: 1,332 captures in 190 s |
+| CPA | 700 traces in 116 s | 1,100 traces in 185 s |
+
+The capacitor took the mountains away, but it did not make the SPA better: with the LED off it went
+from M = 1 to M = 8. The chip's signal at T.VCC stayed the same, 90 mV against 87 mV, while each
+capture's noise went from 3.7 mV to 6.5 mV rms. Before the alignment it went from 4.0 mV to 7.2 mV,
+and all of the rise was above 20 MHz (7.1 mV there against 3.4 mV), most of it in the line at
+87.8 MHz, three times as strong as without the capacitor: 5.8 mV against 2.0 mV. With the LED on,
+the SPA took about as long with the capacitor as without it, and the CPA half the traces, but the
+chip's signal at T.VCC came out smaller with the capacitor, 66 mV against 82 mV, for a reason we
+did not find. We then took the capacitor off again: with the LED off the noise came back to 3.5 mV,
+the line to 2.1 mV, and the SPA to M = 1 in 38 s. But we had moved the board and its wires to
+solder each time, and the radio a wire picks up changes with how it lies, so these runs do not
+tell whether the capacitor or the wires brought that noise.
+
+### The setups side by side
+
+The LED off, the same firmware and the same oscilloscope. The signal and noise rows are from 2.6 µs
+to 8 µs, after spa.py's filter and alignment.
+
+| | Transformer and amplifier | 10X probe, first board | 10X probe, second board |
+|---|---|---|---|
+| R1, the shunt | 10 Ω | 51 Ω | 51 Ω |
+| R5 | 10 Ω by its label, not measured | 51 Ω | 51 Ω |
+| Supply capacitors | C2 to C7 left out | the kit's | C2 to C7 left out |
+| Signal, lowest to highest | 1,120 mV at the oscilloscope | 104 mV at the probe tip | 87 mV at the probe tip |
+| Noise in one capture, rms | 13.9 mV at the oscilloscope | 8.8 mV at the probe tip | 3.7 mV at the probe tip |
+| Signal over noise | about 80 | about 12 | about 24 |
+| SPA | M = 1: 259 captures in 37 s | M rose from 1 to 16: 4,699 captures in 666 s | M = 1: 259 captures in 38 s |
+| CPA | 200 traces in 33 s | 3,000 traces in 563 s | 800 traces in 133 s |
+
+On our Notduino of the lessons, the transformer and the 10 Ω shunt sit in sockets.
+
+### Parts that are not ideal
+
+For this part you need change nothing: both attacks worked with the parts we had. Some capacitors
+on our boards are not C0G, and not all our resistors are thin film. We have not measured what that
+changes on our bench. What to know about them:
+
+- Ceramic capacitors come in classes. Those of class 2, such as X7R, are made of barium titanate
+  [26], [27]. Their value changes with the DC voltage across them and with temperature, while C0G,
+  of class 1, barely changes [27]. They are also piezoelectric: a voltage makes them move, and a
+  knock or a vibration makes a voltage across them [26], as in a microphone. Murata lists class 2
+  for decoupling, the job of C1 to C5, which keep the supply steady, and class 1 for tuning and
+  matching [27], jobs where the value must stay put. The 100 nF in series with the transformer's
+  primary carries the signal, which is why the lessons ask for a C0G one there.
+- Thin film resistors add less noise of their own than thick film ones: "Thin film exhibits lower
+  noise, beneficial for low-level analog signals" [28].
+
 ## References
 
 1. NewAE Technology, "CW304 Notduino Target", ChipWhisperer documentation.
@@ -1071,7 +1788,8 @@ capture in progress. `venv\Scripts\python cpa.py --help` lists the others.
 4. Siglent, SDS1000X-E series digital oscilloscopes.
    https://www.siglent.com/int/products-overview/sds1000x-e/
 5. Microchip, "ATmega48A/PA/88A/PA/168A/PA/328/P Data Sheet", DS40002061B, 2020: the overview, the
-   crystal oscillator, the absolute maximum ratings and the instruction set summary.
+   pin descriptions, the crystal oscillator, the fuse bits, the absolute maximum ratings, the
+   speed grades, the brown-out levels and the instruction set summary.
    https://www.microchip.com/en-us/product/ATmega328P
 6. Bus Pirate, "Hardware Design, 6 REV 2" and the command reference.
    https://docs.buspirate.com/docs/hardware/bp6rev2/hardware/ and
@@ -1118,6 +1836,18 @@ capture in progress. `venv\Scripts\python cpa.py --help` lists the others.
 23. J. L. Massey, "Guessing and Entropy", Proceedings of the 1994 IEEE International Symposium on
     Information Theory, Trondheim, Norway, June 1994, p. 204.
     https://doi.org/10.1109/ISIT.1994.394764
+24. Arduino, ArduinoCore-avr, release 1.8.8: bootloaders/optiboot/optiboot_atmega328.hex
+    (optiboot, under the GNU General Public License).
+    https://github.com/arduino/ArduinoCore-avr/blob/1.8.8/bootloaders/optiboot/optiboot_atmega328.hex
+25. FTDI, "VCP Drivers". https://ftdichip.com/drivers/vcp-drivers/
+26. Murata, "Why does acoustic noise occur in ceramic capacitors, and does this have any effect on
+    reliability?", Capacitors FAQ.
+    https://www.murata.com/en-us/support/faqs/capacitor/ceramiccapacitor/char/0020
+27. Murata, "What is the difference in the features and applications between the high dielectric
+    type (X5R/X6S/X7R etc.) and the temperature compensating type (COG/U2J etc.)?", Capacitors FAQ.
+    https://www.murata.com/en-us/support/faqs/capacitor/ceramiccapacitor/char/0017
+28. Panasonic Industry, "Thin Film vs. Thick Film Resistors: An Engineer's Complete Guide", 2026.
+    https://industrial.panasonic.com/sa/ds/ss/technical/b29
 
 To read more:
 

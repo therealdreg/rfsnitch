@@ -158,7 +158,7 @@ class SiglentSDSXE(Scope):
                         ('TRDL?', -settings.trigger_delay),
                         (f'{src}:TRLV?', settings.trigger_level)):
             got = value(back[q])
-            if abs(got - want) > reply_step(back[q]) + 1e-6 * max(abs(want), 1e-9) + 1e-12:
+            if not abs(got - want) <= reply_step(back[q]) + 1e-6 * max(abs(want), 1e-9) + 1e-12:
                 wrong.append(f'{q} {back[q]}, sent {want:g}')
         words = {
             'MSIZ?': DEPTHS[settings.points],

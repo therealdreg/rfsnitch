@@ -252,6 +252,7 @@ def main(argv=None):
         p.error('--traces: 1 or more')
     if a.every < 1:
         p.error('--every: 1 or more')
+    first = None
     if a.load is not None:
         given = [f'--{name.replace("_", "-")}' for name in SCOPE_OPTIONS
                  if getattr(a, name) is not None]
@@ -259,7 +260,7 @@ def main(argv=None):
         if given:
             p.error(f'{", ".join(given)}: not with --load')
     else:
-        defaults(p, a, SETTINGS)
+        first = defaults(p, a, SETTINGS)
         if a.save:
             check_save(p, a)
     ctrl_c, saved = CtrlC(), []
@@ -279,14 +280,12 @@ def main(argv=None):
             target = AesTarget(a.port)
             target.reset()
             target.encrypt(bytes(16))
-            settings = replace(SETTINGS, channel=a.channel, volts_per_div=a.volts_per_div,
-                               trigger_level=a.trigger_level)
             if a.offset is None:
-                settings, _ = probe(scope, settings, lambda: target.encrypt(bytes(16)),
+                settings, _ = probe(scope, first, lambda: target.encrypt(bytes(16)),
                                     resync=target.resync, stopping=ctrl_c.stopping,
                                     check=lambda trace: target.check_quiet())
             else:
-                settings = replace(settings, offset=a.offset)
+                settings = replace(first, offset=a.offset)
             scope.configure(settings)
             cpa = Cpa(scope, target, a.raw, stopping=ctrl_c.stopping)
             total = a.traces

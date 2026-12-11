@@ -27,11 +27,12 @@
 
 """A target chip behind a USB serial adapter, as an Arduino board has it.
 
-reset() pulses DTR, which resets the chip through the board's auto-reset capacitor, and waits
-for the firmware's banner and prompt: the Arduino bootloader starts the firmware about 2 s after
-a reset, and reads what comes before that as its own commands. On Linux and macOS, opening the
-port already pulses DTR and resets an Arduino-style board; the reset() that follows resets it
-again. A subclass sets BANNER and PROMPT and adds the target's protocol and its resync().
+reset() pulses DTR, which resets the chip through the board's auto-reset capacitor or a
+straight wire to RESET, and waits for the firmware's banner and prompt: the Arduino bootloader
+starts the firmware about 2 s after a reset, and reads what comes before that as its own
+commands. On Linux and macOS, opening the port already pulses DTR and resets an Arduino-style
+board; the reset() that follows resets it again. A subclass sets BANNER and PROMPT and adds the
+target's protocol and its resync().
 """
 import errno
 import sys
@@ -102,10 +103,10 @@ class SerialTarget:
         if self.BANNER not in got or not got.endswith(self.PROMPT):
             raise LinkError(f'no {self.BANNER!r} and {self.PROMPT!r} from the target in '
                             f'{TIMEOUT:g} s after a reset (it sent {got[-40:]!r}): check the '
-                            "wiring (the adapter's DTR to the chip's RESET through a 100 nF "
-                            "capacitor, its RX to the chip's TX), that the firmware is on the "
-                            "chip, and that it is the build for the chip's clock (8 MHz or "
-                            f'16 MHz), at {self.serial.baudrate} baud')
+                            "wiring (the adapter's DTR to the chip's RESET, straight or "
+                            "through a 100 nF capacitor, its RX to the chip's TX), that the "
+                            "firmware is on the chip, and that it is the build for the chip's "
+                            f'clock (8 MHz or 16 MHz), at {self.serial.baudrate} baud')
 
     def resync(self):
         """After a lost answer: bring the line back to the start of a command."""
