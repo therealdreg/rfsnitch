@@ -141,8 +141,8 @@ def choose_offset(codes, volts_per_code, offset, code_range, volts_per_div):
         warning = (f'the traces fill {span:.0%} of the window: more noise can clip them; a '
                    'larger volts per division leaves room')
     elif done and not warning and code_span < FEW_CODES:
-        warning = (f'the traces span only {code_span:.0f} codes: is the pickup or the probe on '
-                   'the board, and any amplifier powered?')
+        warning = (f'the traces span only {code_span:.0f} codes: is the pickup, the probe or the '
+                   'cable on the board, and any amplifier powered?')
     window = (lo * volts_per_code - new, hi * volts_per_code - new)
     return Choice(new, done, v_min, v_max, p_low, p_high, median, clipped_low, clipped_high,
                   polarity, ratio, span, window, warning)

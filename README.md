@@ -1072,7 +1072,8 @@ a 10X probe on channel 1 and a second probe for the trigger. NewAE's guide descr
 without their own capture hardware: "the SMA connector is used to connect to the regular
 oscilloscope" [1]. That connector carries the chip's end of the shunt, measured against GND, when a
 jumper joins pins 2 and 4 of JP2. We put the probe straight on that point instead, the T.VCC test
-point, and have not tried a cable from the SMA connector. The ideas are the ones of "How it works".
+point, and later tried a cable from the SMA connector too ("Less noise: a ground spring or a coax
+cable"). The ideas are the ones of "How it works".
 Here is how to set it up, what changes in the captures, and two boards side by side: one with the
 kit's capacitors and one with only C1 after R5.
 
@@ -1094,6 +1095,8 @@ on the left, in a USB hub.
   one for the trigger. Ours is the Siglent SDS1202X-E, which spa.py and cpa.py drive; another
   oscilloscope needs its driver first, as "Run the SPA yourself" says.
 - USB cables for the adapter, the USBasp and the oscilloscope, and jumper wires.
+- Optional, for less noise: the probe's ground spring, if it came with one, or a coax cable from SMA
+  to BNC and a jumper ("Less noise: a ground spring or a coax cable").
 
 ### What to install on Windows
 
@@ -1212,7 +1215,8 @@ guide asks to remove the jumpers of JP8 and JP9 when a crystal is fitted [1], an
 none on JP2. One jumper must never go on: across the two pins of JP2's row next to R1, it shorts R1.
 The jumpers our first board had, on JP2's pins 2 and 4 and on JP8, do nothing here, by the
 schematic: they join T.VCC to the SMA connectors and the crystal's pin to the 20-pin connector, and
-nothing is plugged into either.
+nothing is plugged into either. The coax cable of "Less noise: a ground spring or a coax cable"
+needs a jumper on JP2's pins 2 and 4.
 
 ![The shrouded header on JP6](docs/img/plain_icsp.jpg)
 
@@ -1423,7 +1427,9 @@ never used the probe, compensate it first, as the oscilloscope's manual says: pu
 probe compensation output and its ground clip on the ground terminal under it, press Auto Setup, and
 turn the screw in the small hole on the probe with a plastic screwdriver until the wave's corners
 are square, neither rounded nor peaked. Then put its tip on the T.VCC test point, the chip's end of
-R1, and its ground clip on the GND test point next to the RST button, as in the photo.
+R1, and its ground clip on the GND test point next to the RST button, as in the photo. A ground
+spring in place of the clip, or a coax cable in place of the probe, picks up much less radio
+("Less noise: a ground spring or a coax cable").
 
 Channel 1 runs in AC coupling, which puts a capacitor in the oscilloscope's input: the steady
 3.07 V stays out, and only the changes come through, at 0.1 V a division. spa.py and cpa.py set this
@@ -1534,9 +1540,10 @@ after the trigger, after spa.py's filter and alignment:
   24 MHz, a single frequency: three times the chip's clock, but it does not keep step with the
   chip's work, and we have not found its source. The other is from 80 MHz to 110 MHz, where the
   strongest line is at 87.8 MHz, in the FM radio band (87.5 MHz to 108 MHz in most countries), with
-  others from 92.6 MHz to 106.1 MHz in our runs. Those are most likely FM stations, which the
-  probe's wires pick up like an antenna, and the oscilloscope's 20 MHz limit weakens them without
-  taking them out.
+  others from 92.6 MHz to 106.1 MHz in our runs. The 87.8 MHz line is an FM station: a radio
+  receiver, a HackRF, tuned there played a strong music station. The oscilloscope's 20 MHz limit
+  weakens these lines without taking them out, and "Less noise: a ground spring or a coax cable"
+  looks for where they get in on our second board.
 - Two spikes. With the tip on GND the average stays within about 12 mV except at the two edges of
   the trigger pulse, where it jumps by about 60 mV. They come with the trigger pin's switching, not
   with the check, and the same two spikes sit at 0 µs and 2.25 µs in the top panel.
@@ -1656,10 +1663,13 @@ traces its right guess peaks at 0.105, and its best wrong one at 0.097.
 ![The second Notduino](docs/img/plain_nobulk.jpg)
 
 Our second Notduino has R1 of 51 Ω like the first, R5 and the 8 MHz crystal, but C2 to C7 are left
-out, so of the supply's capacitors only C1, 100 nF, remains, after R5. A two-pin socket in C3's
-holes holds the LED of the next part. Its chip was new: the one whose fuses "A new chip" reads. No
-jumper sits on JP2, JP8 or JP9, as "Build the board" asks. The serial adapter and the probes go
-where they went on the first board.
+out, so of the supply's capacitors only C1, 100 nF, remains, after R5. For the parts we plug in and
+take out, the LED of the next part in C3's holes and later a capacitor in C6's, we use Mill-Max
+0132-0-15-15-30-27-04-0 pin receptacles: their tail, 0.020 in (0.51 mm) across, fits the board's
+small holes and is soldered there, and they take leads from 0.015 in to 0.025 in (0.38 mm to
+0.64 mm) across [29]. Its chip was new: the one whose fuses "A new chip" reads. No jumper sits on
+JP2, JP8 or JP9, as "Build the board" asks, but for the coax runs of "Less noise: a ground spring
+or a coax cable". The serial adapter and the probes go where they went on the first board.
 
 With the LED off, the SPA found the password at M = 1: 259 captures in 38 s, the fewest spa.py takes
 for 7 characters (a reference and 36 candidates a position), as through the transformer and the
@@ -1670,7 +1680,8 @@ carries less noise: 3.7 mV rms against 8.8 mV. Most of the difference is fast: b
 a typical capture carries 3.4 mV above 20 MHz, against the first board's 8.2 mV, and 2.0 mV from
 0.5 MHz to 20 MHz, against 4.0 mV. How much radio the wires pick up depends on how they lie and what
 is near them: on this one board, without C6, the noise above 20 MHz, the oscilloscope's own 2.2 mV
-included, ranged from 2.6 mV to 3.7 mV between our runs. So we cannot say which difference between
+included, ranged from 2.6 mV to 3.7 mV in our runs of that day, and up to 17.9 mV the next morning
+("Less noise: a ground spring or a coax cable"). So we cannot say which difference between
 the two boards counts most: their wires, their chips, their capacitors or the hour. Build the kit as
 NewAE ships it, as "You need" says: this second board is an experiment. The next part tests a bulk
 capacitor alone.
@@ -1751,8 +1762,16 @@ the SPA took about as long with the capacitor as without it, and the CPA half th
 chip's signal at T.VCC came out smaller with the capacitor, 66 mV against 82 mV, for a reason we
 did not find. We then took the capacitor off again: with the LED off the noise came back to 3.5 mV,
 the line to 2.1 mV, and the SPA to M = 1 in 38 s. But we had moved the board and its wires to
-solder each time, and the radio a wire picks up changes with how it lies, so these runs do not
-tell whether the capacitor or the wires brought that noise.
+solder each time, and the radio a wire picks up changes with how it lies. So the next morning, the
+LED off, we plugged the capacitor into receptacles at C6 and took it out again, with the board on
+and no wire moved: the FM band read 17.7, 17.1 and 16.4 mV, out, in and out. The capacitor did not
+bring that noise: that morning the band read 3.4 mV to 5.7 mV before the coax test of "Less noise:
+a ground spring or a coax cable", and 16.4 mV to 17.7 mV after it. With the LED on, out, in and
+out, the smoothed captures spanned 201, 29 and 201 mV.
+
+![Pin receptacles at C6, with the capacitor in them](docs/img/plain_receptacles.jpg)
+
+The 220 µF capacitor in the receptacles at C6; C8, C9 and the crystal sit in receptacles too.
 
 ### The setups side by side
 
@@ -1771,6 +1790,104 @@ to 8 µs, after spa.py's filter and alignment.
 | CPA | 200 traces in 33 s | 3,000 traces in 563 s | 800 traces in 133 s |
 
 On our Notduino of the lessons, the transformer and the 10 Ω shunt sit in sockets.
+
+### Less noise: a ground spring or a coax cable
+
+On the morning of these tests, most of the noise through the probe with its long ground clip, on
+our second board, was in the FM band, whose strongest line, at 87.8 MHz, is a music station ("What
+the probe sees"). To find
+where it gets in, we took captures on that board, the LED off. The first row below was triggered
+as usual, with the trigger probe on T.TRIG. For the others the oscilloscope ran on its own, with
+no trigger, the trigger probe's tip on GND next to its clip, and we changed one thing at a time:
+
+| The probe on channel 1, at 10X | FM band, 80 MHz to 110 MHz, rms |
+|---|---|
+| Off the board, its ground clip on its own tip | 0.86 mV |
+| Tip on GND next to its clip, the board off | 0.88 mV |
+| The same, the board on | 0.84 mV |
+| Tip on T.VCC, the long ground clip on the board's GND | 8.1 mV |
+| The same, the serial adapter unplugged, so the board off | 4.3 mV |
+
+We think the radio gets in through the loop that the tip on T.VCC, the long ground clip and the
+board between T.VCC and the clip's GND make: a radio wave through a loop of wire makes a voltage
+around it, as in an antenna. The steps above fit that, but none changed the loop alone. The board
+does not need power for it: with the serial adapter unplugged, which also turned the board off,
+the FM band fell to about half. On this board, with the tip on GND next to its clip, the FM band
+fell to the oscilloscope's own noise; on our first board, the day before, a triggered capture with
+the tip on GND next to its clip still carried about 3 mV rms in the FM band, so there the radio
+also got in another way. It also changes from run to run: taken off for the coax test below and
+put back on the same points, the clip gave 17.7 mV where it had given 4.6 mV, and the SPA took
+19 minutes where it had taken 69 s.
+
+A ground spring makes that loop tiny. Take the hook off the probe: the spring goes onto the metal
+ring behind the tip, which is the probe's ground, and its free end touches a GND point a few
+millimetres away. Ours touched one of JP2's GND pins while the tip sat on T.VCC's solder joint,
+both from the back of the board:
+
+![The ground spring on T.VCC, from the back of the board](docs/img/plain_spring.jpg)
+
+We held the probe by hand. Hold it still for the whole run: two of our three tries lost the
+contact. With the spring, each capture carried 2.1 mV rms of noise, the FM band fell to 0.9 mV,
+and the SPA found the password at M = 1 with 25.5 to 32.9 sigma, about what the transformer and
+the amplifier gave.
+
+NewAE's guide connects the oscilloscope through the SMA connector [1], and a coax cable leaves
+almost no loop at the board: its shield joins the board's GND right at the connector. Put a jumper
+on JP2's pins 2 and 4, one above the other in the column nearer the T.VCC test point (the row next
+to R1 and the middle row): it joins T.VCC to the SMA connectors. Never put it across the row next
+to R1, which shorts R1. Then run a coax cable from either SMA connector to channel 1. Put no 50 Ω
+terminator on channel 1 here: the SMA connector carries T.VCC's 3 V, and 50 Ω would draw about
+20 mA through R5 and R1 and pull T.VCC down to about 1 V, where the chip resets. The cable does
+not divide the signal, so channel 1 is set to 1X: `--coax` sets AC coupling, 1X and 0.02 V a
+division. Unlike the probe at 1X below, the cable keeps the chip's fast changes: 79 mV came
+through it, against 81 mV to 84 mV through the 10X probe. If the jumper is off, under 2 % of the
+signal reaches the cable, and spa.py slows down without failing: our run climbed to M = 16 and had
+found five characters when we stopped it, 9 minutes in.
+
+![The coax cable from the SMA connector to channel 1](docs/img/plain_coax.jpg)
+
+With the password firmware for spa.py and the AES firmware for cpa.py (loaded as "The serial
+adapter" and "The CPA through the probe" say):
+
+```
+venv\Scripts\python spa.py --port COM5 --coax
+venv\Scripts\python cpa.py --port COM5 --coax --traces 10000 --every 100
+```
+
+Through the cable at those settings, each capture carried 1.3 mV rms of noise and the FM band
+0.6 mV; the SPA found the password at M = 1 with 26.9 to 36.9 sigma, in 37 s, and the CPA found
+the key from 300 traces in 48 s. With the long ground clip the CPA had taken 800 traces and 133 s
+on this board the day before. Later that morning, with another USB hub, the Bus Pirate plugged in
+again and the cable put back, each capture carried 1.8 mV rms of noise and the FM band 1.5 mV:
+`spa.py --coax` took 38 s at M = 1 with 9.7 to 15.3 sigma, and `cpa.py --coax` 400 traces and
+67 s.
+
+![The noise of one capture, frequency by frequency](docs/img/plain_5_noise_by_frequency.png)
+
+Each line is the noise left in a capture once the average of its 64 is taken out, frequency by
+frequency, and at each frequency the middle one of the 64 captures. With the long ground clip the
+FM stations stand up from 88 MHz to 106 MHz, 2.9 mV at 87.8 MHz; with the spring and the cable
+the 87.8 MHz line falls about ten times, to 0.2 mV and 0.3 mV. Above about 10 MHz the cable's
+line sits lower, outside its spikes, because the cable does not divide the signal by 10 before the
+oscilloscope adds its own noise, as the 10X probe does ("What the probe sees"). All three lines
+show spikes at multiples of 8 MHz, the chip's clock, strongest at 16 and 32 MHz; on the cable's
+lower floor they show up to about 110 MHz. These 64 captures are not lined up: their timing
+spreads by about 0.6 ns (standard deviation), so the average does not take the clock's edges out.
+
+Keep the probe at 10X: at 1X our probe, a Siglent PP215, passes only DC to 6 MHz [30], the chip's
+signal through it fell from about 81 mV to 14 to 20 mV, and the SPA found no seventh character
+even at M = 256, after 71 minutes; at 10X, before and after, it took 74 s and 37 s. Keep the
+20 MHz limit on, as spa.py and cpa.py set it: each capture's noise was 24.3 mV rms with it off,
+against 5.6 mV with it on, and almost all of the difference was FM radio.
+
+On the second board, the LED off, that morning:
+
+| Second board, the LED off | Noise in one capture, rms | FM band, rms | SPA |
+|---|---|---|---|
+| 10X probe, long ground clip | 3.7 mV to 14.7 mV | 3.4 mV to 17.7 mV | M = 1 to 32: 37 s to 19 minutes |
+| 10X probe, ground spring | 2.1 mV | 0.9 mV | M = 1: 38 s, 25.5 to 32.9 sigma |
+| Coax cable, 1X, `--coax` | 1.3 mV, later 1.8 mV | 0.6 mV, later 1.5 mV | M = 1: 37 s to 38 s, 9.7 to 36.9 sigma |
+| Probe at 1X | 1.2 mV to 1.9 mV, on a signal of 14 mV to 20 mV | 0.7 mV to 0.8 mV | not found in 71 minutes |
 
 ### Parts that are not ideal
 
@@ -1860,6 +1977,10 @@ changes on our bench. What to know about them:
     https://www.murata.com/en-us/support/faqs/capacitor/ceramiccapacitor/char/0017
 28. Panasonic Industry, "Thin Film vs. Thick Film Resistors: An Engineer's Complete Guide", 2026.
     https://industrial.panasonic.com/sa/ds/ss/technical/b29
+29. Mill-Max, catalog page 165: pin receptacles for 0.015 in to 0.025 in pins, series 0132.
+    https://www.mill-max.com/sites/default/files/external/catalog/2021-02/153-201.pdf
+30. Siglent, "SIGLENT Series Probe" data sheet: the PP215. A copy at a distributor:
+    https://www.welectron.com/mediafiles/datasheets/siglent/Siglent_Probe_Datasheet-Web.pdf
 
 To read more:
 
