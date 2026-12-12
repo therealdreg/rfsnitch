@@ -2282,6 +2282,11 @@ the station right. The other lines and humps of the upper plot are the rest of w
 up, folded down too. This is the radio that the 20 MHz limit weakens in spa.py's and cpa.py's
 captures.
 
+[docs/audio/parasite_radio.wav](docs/audio/parasite_radio.wav) is the sound of the capture in
+the figure: 2.8 s of the station, Rock FM, as parasite_radio.py plays it with `--station 87.8`.
+Download it and play it. The sound is Rock FM's broadcast, not ours, and the repository's license
+does not cover it.
+
 From the `rfsnitch` folder:
 
 ```

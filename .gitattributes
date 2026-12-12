@@ -10,3 +10,4 @@
 *.zip binary
 *.npz binary
 *.bin binary
+*.wav binary
