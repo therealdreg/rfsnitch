@@ -593,8 +593,9 @@ its USB-C, and never plug or unplug them while it has power: its seller forbids 
 
 The two builds are ready in [firmware/password/](firmware/password/), with the password `dr3gcl4`:
 `password_8mhz.hex` for a chip at 3.3 V with an 8 MHz crystal, like ours, and `password_16mhz.hex`
-for a 5 V board at 16 MHz, such as an Arduino UNO with a shunt added. The 16 MHz build has run only
-in a simulator so far, and the steps here are for the Notduino. They also hold AVR-LibC's start-up
+for a 5 V board at 16 MHz, such as an Arduino UNO with a shunt added. We have run the 16 MHz build
+on our Notduino at 16 MHz and 5 V ("At 16 MHz and 5 V, as on an Arduino UNO"); the steps here are
+for the Notduino at 8 MHz. The builds also hold AVR-LibC's start-up
 and watchdog code, under its own license
 ([firmware/AVR-LibC-LICENSE.txt](firmware/AVR-LibC-LICENSE.txt)).
 
@@ -1059,7 +1060,7 @@ cd ..\..
 
 On Linux and macOS the folders are `firmware/aes` and `../..`. When it works, avrdude ends with
 `2260 bytes of flash verified` and `Avrdude done.  Thank you.`. On an Arduino UNO, load
-`aes_16mhz.hex` at 115200 instead; the 16 MHz build has run only in the cycle simulator so far.
+`aes_16mhz.hex` at 115200 instead. We have run that build on our Notduino at 16 MHz and 5 V.
 Without a bootloader, use the USBasp as "Run the SPA yourself" says, with `aes_8mhz.hex` in place of
 `password_8mhz.hex`: the command writes the fuses and erases the whole flash too.
 
@@ -1269,7 +1270,8 @@ the chip [5]. A larger shunt, or more current through it, brings T.VCC closer to
 LED on one of the chip's pins, or a faster clock, which takes more current and needs more voltage,
 3.8 V at 16 MHz by the same reckoning. Below them, the chip resets, or runs where its data sheet
 promises nothing. With an amplifier to make the signal bigger, the lessons above use 10 Ω and leave
-the chip more of its supply. "The probes" says how to check T.VCC.
+the chip more of its supply. "The probes" says how to check T.VCC. A bigger shunt helps spa.py
+and not cpa.py: "A bigger shunt: more signal, and more noise" shows why.
 
 ### Build the board
 
@@ -1883,7 +1885,7 @@ to 8 µs, after spa.py's filter and alignment.
 | | Transformer and amplifier | 10X probe, first board | 10X probe, second board |
 |---|---|---|---|
 | R1, the shunt | 10 Ω | 51 Ω | 51 Ω |
-| R5 | 10 Ω by its label, not measured | 51 Ω | 51 Ω |
+| R5 | 51 Ω | 51 Ω | 51 Ω |
 | Supply capacitors | C2 to C7 left out | the kit's | C2 to C7 left out |
 | Signal, lowest to highest | 1,120 mV at the oscilloscope | 104 mV at the probe tip | 87 mV at the probe tip |
 | Noise in one capture, rms | 13.9 mV at the oscilloscope | 8.8 mV at the probe tip | 3.7 mV at the probe tip |
@@ -2011,6 +2013,245 @@ changes on our bench. What to know about them:
 - Thin film resistors add less noise of their own than thick film ones: "Thin film exhibits lower
   noise, beneficial for low-level analog signals" [28].
 
+## At 16 MHz and 5 V, as on an Arduino UNO
+
+An Arduino UNO runs the same chip, the ATmega328P, from 5 V at 16 MHz. To see what that changes,
+we gave our Notduino of the lessons a 16 MHz crystal and 5 V, and ran both attacks with the 16 MHz
+builds. Then we put its 8 MHz crystal and 3.3 V back and ran them again, on the same board, the
+same night. We measured through the coax cable from X1 with shunts of 10, 22 and 51 Ω, through a
+10X probe, and through the pickup with and without the amplifier. The LED of "Noise on purpose: the
+LED" was off in every run here, and we did not try it at 5 V. The red LED lit in the photos is the board's
+power LED. To fit a shunt to an UNO clone, see "An Arduino UNO clone with the ATmega328P in
+TQFP-32" in "To do: real targets".
+
+### What changes
+
+- The crystal: a 16 MHz crystal at Q1 in place of the 8 MHz one. Desolder the old one, or fit pin
+  receptacles at Q1, as on our second board ("Noise on purpose: the LED"), so that a crystal plugs
+  in and out. The fuses of "A new chip" suit both: lfuse 0xFF runs the chip from a crystal of 8 MHz
+  to 16 MHz, and the 22 pF at C8 and C9 stay, since 12 pF to 22 pF suit both [5].
+- The supply: 5 V. At 16 MHz the chip needs 3.8 V or more ("The shunt's size"), and 3.3 V is
+  already below that. With the adapter unplugged, move the jumper inside its case from 3V3 to the
+  pair next to it marked 5V ("The serial adapter"). The adapter then feeds the board 5 V through
+  JP4 pin 2, which the board prints 3V3, and its TX and DTR pins swing to 5 V too.
+- The firmware: `password_16mhz.hex` and `aes_16mhz.hex`. Each build talks at 38400 baud only on
+  the crystal it was made for.
+- The bootloader: optiboot is built for 16 MHz and 115200 baud [24], so at 16 MHz avrdude reaches it
+  at 115200, as on an Arduino UNO ("Load the firmware" has the line). With no bootloader, use the
+  USBasp command of "Load the firmware" with `password_16mhz.hex`: its lfuse suits both crystals.
+
+No pin of the chip but RESET may see more than its supply plus 0.5 V, RESET takes up to 13 V, and
+AVCC must stay within 0.3 V of VCC [5]. So DTR's 5 V on RESET does no harm. But at 5 V the
+adapter's TX pin, which feeds the chip's RX, can reach the 5 V of its supply pin, while the chip's
+VCC gets less: R5, 51 Ω as in the kit, and the shunt both take their part. And AVCC, fed from R1's
+other end ("The board"), sits above VCC by what the shunt takes. At 5 V, use the 10 Ω or the 22 Ω
+shunt: with 51 Ω the shunt takes about 0.3 V, the data sheet's limit for AVCC (the readings below).
+A wire in R5's place, as for the LED ("Run the SPA yourself"), gives VCC more too.
+
+### Plug-in shunts
+
+To try several shunts on one board, we made them plug in. It is a quick hack, not a good part:
+
+![A plug-in shunt, step by step](docs/img/shunt_plug_steps.jpg)
+
+1. Cut the legs off an LED: in our receptacles they hold better than the resistor's own legs.
+   Check that they fit yours: ours take legs 0.38 mm to 0.64 mm across [29]. Solder one to each leg
+   of the resistor, and keep everything as short as you can.
+2. Cover the joints and the body with a resin that sets under ultraviolet light, and set it with a
+   UV lamp, so that nothing moves. Do not look into the lamp, and keep the resin off your skin
+   until it has set.
+3. Write the value on the resin with a permanent marker.
+4. Cover the writing with clear tape, and put superglue on the tape, so that isopropyl alcohol, used
+   to clean boards, does not wipe the marker off.
+5. Ours: 10 Ω, 22 Ω and 51 Ω.
+6. Desolder R1 and solder a pin receptacle in each of its two holes, the receptacles of "A second
+   board, with only C1 on its supply". A shunt then plugs in R1's place. Swap shunts with the serial
+   adapter unplugged: with R1 out, AVCC keeps the supply and VCC has none.
+
+The receptacles and the extra legs add a little resistance of their own and act a little like a
+coil ("The coil"), and a contact that moves changes what you measure. They are fine for comparing
+shunts on the bench. For a board you keep, solder the shunt.
+
+### Check the supply and the clock
+
+Measure the supply with a multimeter set to DC volts: the oscilloscope's DC reading of the same
+point moved by tenths of a volt between our runs, too much for these margins. With the adapter at
+5 V and the firmware running, put the black lead on GND and the red one on JP4 pin 2, or on the
+T.+3.3V test point, which is the same point, then on T.VCC, then across the shunt. T.VCC must read
+3.8 V or more and no more than 0.5 V below JP4 pin 2, and the shunt under 0.3 V. If a reading
+fails, use a smaller shunt or put a wire in R5's place. The chip's reset at low voltage acts only
+below 2.5 V to 2.9 V ("The shunt's size"), so it does not stop a chip that gets less than 3.8 V.
+
+The serial adapter sits in a USB hub with a power supply of its own. With the hub's first supply,
+JP4 pin 2 read 4.38 V, and T.VCC 3.98 V with the 22 Ω shunt. Across that shunt the multimeter read
+113.8 mV, so the chip's VCC pin took 5.2 mA at 16 MHz. With another supply on the hub, JP4 pin 2
+read 5 V, and T.VCC 4.39 V with the 51 Ω shunt: 0.61 V below, so our runs with that shunt went a
+little past the rule above.
+
+A build answers at 38400 baud only on the crystal it was made for, so its answers show that build
+and crystal match. optiboot is one build for both clocks, so the speed avrdude needs shows the
+clock: 115200 at 16 MHz, 57600 at 8 MHz. In the SPA, each right character keeps the chip 10 ticks
+longer ("The password check"): 0.625 µs at 16 MHz against 1.25 µs at 8 MHz.
+
+![Each right character at 8 MHz and at 16 MHz](docs/img/fast_1_each_character.png)
+
+The coax cable from X1 of "Less noise: a ground spring or a coax cable", with the 10 Ω shunt, the
+same board and firmware source. Each line is one capture of a right prefix minus one capture of its
+reference. Mind the scale bars: 20 mV at 8 MHz, 50 mV at 16 MHz. The first mark sits at 2.75 µs at
+16 MHz, not at half of 3.5 µs, because the 16 MHz build holds its trigger pulse for 34 ticks,
+2.125 µs, close to the 2.25 µs of the 8 MHz build ("The password check").
+
+### A bigger shunt: more signal, and more noise
+
+Through the coax cable from X1 (`--coax`), we swapped the shunt and moved nothing else. At 16 MHz
+we added `--volts-per-div 0.05`: at `--coax`'s 0.02 V a division, channel 1 holds 0.2 V, and the
+CPA's captures with the 51 Ω shunt spanned more than that over their 70 µs (the table looks only
+at 2.6 µs to 8 µs). That scale also adds more of the oscilloscope's own noise, 1.1 mV rms in each
+capture against 0.45 mV, so compare the noise column within each clock. The signal and noise
+columns are from 2.6 µs to 8 µs, after spa.py's filter and alignment. The last column is the
+median, over 20 random orders of the same 1,000 captures, of how many captures cpa.py needed for
+the whole key, counted as "How many captures" does:
+
+| | Signal, lowest to highest | Noise in one capture, rms | SPA at M = 1, sigma | CPA, captures for the key |
+|---|---|---|---|---|
+| 8 MHz, 3.3 V, 10 Ω | 68 mV | 1.0 mV | 7.7 to 16.1 | 250 |
+| 8 MHz, 3.3 V, 22 Ω | 84 mV | 1.2 mV | 13.4 to 19.3 | 200 |
+| 8 MHz, 3.3 V, 51 Ω | 102 mV | 1.4 mV | 31.3 to 41.1 | 325 |
+| 16 MHz, 5 V, 10 Ω | 99 mV | 1.6 mV | 11.8 to 15.0 | 100 |
+| 16 MHz, 5 V, 22 Ω | 123 mV | 1.8 mV | 18.9 to 28.3 | 150 |
+| 16 MHz, 5 V, 51 Ω | 144 mV | 2.3 mV | 24.6 to 37.3 | 150 |
+
+At 16 MHz the CPA runs also had the 10X probe of the next part on T.VCC; we have not checked what
+it changed. At both clocks the 51 Ω shunt gave the SPA 1.8 to 4.0 times the sigma of the 10 Ω one,
+character by character, and did not help the CPA: with 51 Ω it needed 325 and 150 captures,
+against 250 and 100 with 10 Ω.
+
+The chip itself holds charge, like a capacitor between its VCC and GND pins: on a bare ATmega328P,
+out of its board, two multimeters read 1.5 nF and 1.77 nF between pins 7 and 8. It is the capacitor
+between R1 and the chip that "The board" keeps off the board, here inside the chip, where nobody
+can leave it out. Each change of the chip's current splits between the shunt and that capacitor,
+as in "Impedance: the pickup on the shunt", and a capacitor holds back slow changes more than fast
+ones. So the slow changes go mostly through the shunt, and a bigger shunt makes them bigger. The
+fast ones come mostly from the chip's own charge, and a bigger shunt makes them hardly bigger,
+since little of them goes through it. Slow means here 0.5 MHz to a few MHz: slower than the ticks,
+faster than what spa.py's filter takes out.
+
+![How much more signal the 51 Ω shunt gave than the 10 Ω one](docs/img/fast_2_shunt_size.png)
+
+The lines show that model: each shunt with a capacitor beside it, of the size that matches our
+captures best, 2.2 nF at 3.3 V and 2.3 nF at 5 V. That is more than the multimeters read on a bare
+chip, and we have not measured where the rest comes from: the cable and the oscilloscope's input
+hang on T.VCC too, and a running chip may hold more charge than one with no power. The points start
+at 1 MHz, where the fit starts.
+
+The noise grew too. Below 20 MHz, band by band, the bigger shunt made the noise of one capture
+about as much bigger as the signal: from 1 MHz to 2 MHz at 8 MHz, the 51 Ω shunt made the signal
+about 3.8 times bigger, the figure's first point, and the noise 3.6 times. We think that noise
+comes through the shunt with the chip's current, as the signal does. Above 20 MHz the noise did
+not grow: there it is the oscilloscope's own and the radio's, about 0.9 mV in each capture at
+8 MHz, and spa.py's score on that part alone picked out no character. The table's noise column
+holds both parts, and at 10 Ω most of it is the part above 20 MHz, so its signal over noise stayed
+between 60 and 72 in every row. spa.py adds up the difference at every frequency the oscilloscope
+records, and the oscilloscope's 20 MHz limit only weakens what is above it, so a bigger signal
+stands higher above that fixed part of the noise: that is what the 51 Ω shunt bought. Cut off above 20 MHz in software,
+on the saved captures, the same captures gave the 10 Ω shunt 28 to 54 sigma at 8 MHz, and the 51 Ω
+shunt 26 to 38. spa.py does not cut there, so a bigger shunt makes up for a cut that spa.py lacks.
+
+Below 20 MHz the CPA's right guesses had the same correlation with both shunts, band by band. Over
+the whole capture the 51 Ω shunt's was lower, 0.59 against 0.64 at 8 MHz and 0.71 against 0.74 at
+16 MHz. We think the bigger shunt makes the slow part, where the leak correlates least, a bigger
+share of each capture.
+
+### The probe's ground lead at 16 MHz
+
+At 16 MHz the probe's ground lead, the wire from the probe to its ground clip, does more than let
+the FM radio in: it loses part of the fast signal. With the 51 Ω shunt, we put a 10X probe on
+T.VCC, on channel 2, next to the coax cable on channel 1, and compared its captures with the
+cable's, moving only the probe's ground. The 16 MHz line is the part of the signal at the clock's
+frequency, a smooth wave that rises and falls once each tick:
+
+| The probe's ground | Its 16 MHz line, as a fraction of the cable's |
+|---|---|
+| The long clip on the GND point by the RST button | 0.39 |
+| The long clip on the GND point by X1, its lead hanging | 0.39 |
+| The same clip and point, its lead wound round the probe and taped | 0.89 |
+| The long clip on a GND pin of JP2 | 0.89 |
+| The ground spring on a GND pin of JP2 | 0.87 |
+
+![The long ground lead at 16 MHz](docs/img/fast_3_ground_lead.png)
+
+Hanging, the lead lost the same on two different GND points; wound round the probe, the same lead
+on the same point gave 0.89, one run each. So the loss comes with the loop that the tip, the board
+and the lead make. We think the chip's fast current, flowing round the board, makes a magnetic
+field that changes at every tick, and that field makes a voltage round the loop, which acts as a
+coil of one turn ("The transformer"). That voltage adds to what the probe measures, and here it
+worked against the signal. A lead wound round the probe, the ground spring, or the clip on JP2's
+GND, next to T.VCC, keep the loop small. We did not repeat this at 8 MHz.
+
+![The ground lead wound round the probe](docs/img/lead_taped.jpg)
+
+Our wound lead: round the probe's body and taped to it, its clip on the GND point by X1 at the
+bottom; its probe has its tip on T.VCC.
+
+At 16 MHz, with a probe on channel 1 and its long clip by the RST button, spa.py needed M up to 32
+and 20 minutes with the 10 Ω shunt, and M up to 8 or 16 and 4 to 9 minutes with the 22 Ω shunt,
+against M = 1 through the coax cable.
+
+### The pickup with no amplifier
+
+The pickup of the lessons works with no amplifier at both clocks, the LED off: the transformer's
+SMA straight to channel 1 by a coax cable, through the 50 Ω terminator, at 0.02 V a division. The
+transformer passes no steady voltage, so the terminator is safe here, unlike on X1:
+
+```
+venv\Scripts\python spa.py --port COM5 --volts-per-div 0.02
+venv\Scripts\python cpa.py --port COM5 --volts-per-div 0.02
+```
+
+At 16 MHz the SPA found the password at M = 1 with 15.1 to 27.0 sigma, and the CPA needed a median
+of 150 captures; with the amplifier, below, it needed 100 to 150. At 8 MHz: 9.1 to 16.7 sigma, and
+300 captures.
+
+With the amplifier at 16 MHz, the average of the captures spanned 2.0 V from lowest to highest,
+and each capture about 2.1 V, more than the 2 V that channel 1 holds at 0.2 V a division, the
+window that spa.py's `auto offset` line prints: the oscilloscope cuts off what goes past it. A
+10 dB attenuator, a small SMA part that makes a signal smaller, between the transformer's SMA and
+the amplifier brought the average down to 0.9 V, 2.2 times less. 10 dB is 3.2 times when both sides
+are 50 Ω; the transformer's side looks into the 10 Ω shunt, and we think the amplifier's input is
+not the 50 Ω its seller gives either, but we have not measured it. `--volts-per-div 0.5` makes room
+too. Screw the attenuator on with the amplifier unpowered, as you do its cables ("Wire it"). With
+the attenuator, at 0.2 V a division, the CPA needed a median of 150 captures; without it, at 0.5 V
+a division, 100.
+
+![The pickup, the 10 dB attenuator and the amplifier](docs/img/pickup_pad_lna.jpg)
+
+Our plug-in pickup carries its own 10 Ω shunt: it plugs into R1's receptacle on T.VCC's side, and
+the red clip brings the supply from R1's other side to that shunt; the board is out of the picture.
+The attenuator is the silver part, the gold ones between it and the pickup's own SMA connector are
+SMA adapters, and the amplifier sits on top.
+
+### Both clocks side by side
+
+The same board and bench, the LED off, the SPA at M = 1 in every run of this table; the CPA
+columns are medians over 20 orders, as above. At 8 MHz we used the attenuator too, to compare the
+clocks; the run without it there was at 0.2 V a division:
+
+| | 8 MHz, 3.3 V: SPA, sigma | 8 MHz: CPA, captures | 16 MHz, 5 V: SPA, sigma | 16 MHz: CPA, captures |
+|---|---|---|---|---|
+| Pickup, no amplifier, 10 Ω | 9.1 to 16.7 | 300 | 15.1 to 27.0 | 150 |
+| Pickup, attenuator and amplifier, 10 Ω | 8.9 to 15.8 | 300 | 11.7 to 21.0 | 150 |
+| Pickup and amplifier, no attenuator, 10 Ω | not run | 250 | not run | 100 |
+| Coax cable from X1, 10 Ω | 7.7 to 16.1 | 250 | 11.8 to 15.0 | 100 |
+| Coax cable from X1, 51 Ω | 31.3 to 41.1 | 325 | 24.6 to 37.3 | 150 |
+
+At 5 V and 16 MHz the CPA needed about half the captures it needed at 3.3 V and 8 MHz, in every
+row. Both the supply and the clock changed, so we cannot tell which of the two made the difference.
+With the LED off, the pickup needed no fewer captures than the cable: the transformer helps against
+noise that moves the whole supply, such as the LED's ("The transformer"). On this bench, with the
+LED off, the pickup alone at 0.02 V a division did about as well as with the amplifier; we have not
+tried it with the LED. The lessons' run through the amplifier with no attenuator, on another night,
+reached 21.0 to 33.7 sigma ("Run the SPA yourself"); we have not compared the two on one night.
+
 ## References
 
 1. NewAE Technology, "CW304 Notduino Target", ChipWhisperer documentation.
@@ -2023,8 +2264,9 @@ changes on our bench. What to know about them:
 4. Siglent, SDS1000X-E series digital oscilloscopes.
    https://www.siglent.com/int/products-overview/sds1000x-e/
 5. Microchip, "ATmega48A/PA/88A/PA/168A/PA/328/P Data Sheet", DS40002061B, 2020: the overview, the
-   pin descriptions, the crystal oscillator, the fuse bits, the absolute maximum ratings, the
-   speed grades, the brown-out levels and the instruction set summary.
+   pinouts and pin descriptions, the crystal oscillator, the fuse bits, the absolute maximum
+   ratings, the speed grades, the brown-out levels, the ADC's supply, the instruction set
+   summary, the ordering information and the package drawings.
    https://www.microchip.com/en-us/product/ATmega328P
 6. Bus Pirate, "Hardware Design, 6 REV 2" and the command reference.
    https://docs.buspirate.com/docs/hardware/bp6rev2/hardware/ and
