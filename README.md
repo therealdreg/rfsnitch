@@ -2252,6 +2252,56 @@ LED off, the pickup alone at 0.02 V a division did about as well as with the amp
 tried it with the LED. The lessons' run through the amplifier with no attenuator, on another night,
 reached 21.0 to 33.7 sigma ("Run the SPA yourself"); we have not compared the two on one night.
 
+## The parasite radio
+
+The probe's long ground lead picks up more than noise: the strongest line of its FM band, at
+87.8 MHz, is a music station ("Less noise: a ground spring or a coax cable"). parasite_radio.py
+plays that station on the PC, out of the oscilloscope's own samples: a parasite radio, living off a
+wire that nobody meant as an antenna. It needs the 10X probe on channel 1, its tip on T.VCC and its
+long ground clip on GND with the lead hanging, as in "The probes". It talks only to the
+oscilloscope, so the board may run any firmware; with the board off, "Less noise: a ground spring or a coax cable" measured
+about half the FM.
+
+An FM station sends a wave at its frequency, here 87.8 million times a second, and the music
+moves that frequency up and down by up to 75 kHz [31]. The program sets the oscilloscope to take
+14 million samples, 5 million a second, for 2.8 s, with the 20 MHz limit off so that 87.8 MHz gets
+through. That is far too slow for 87.8 MHz, and that is the trick: a wave faster than half the
+sample rate shows up in the samples as a slower one, folded down to its distance from the nearest
+multiple of the sample rate. This is called aliasing. 90 MHz is the multiple of 5 MHz nearest to
+87.8 MHz, so the station lands at 2.2 MHz, and so do the chip's own clock lines: 8 MHz lands at
+2 MHz, and 16 MHz at 1 MHz. The program keeps a band 240 kHz wide around 2.2 MHz, follows how the
+frequency there moves, and that movement is the sound: it filters it to 15 kHz and undoes the
+station's boost of the high notes, as an FM radio does, and plays it.
+
+![The parasite radio: the station folded down, and demodulated](docs/img/radio_1_spectrum.png)
+
+A stereo station also sends a 19 kHz tone, the pilot, and its stereo part, left minus right,
+around 38 kHz [31]. In our live runs at these settings, the pilot stood 59 dB to 61 dB above the
+rest of 17 kHz to 21 kHz over each 2.8 s piece, about 1,000 times in voltage: the program read
+the station right. The other lines and humps of the upper plot are the rest of what the probe picks
+up, folded down too. This is the radio that the 20 MHz limit weakens in spa.py's and cpa.py's
+captures.
+
+From the `rfsnitch` folder:
+
+```
+venv\Scripts\python parasite_radio.py --scope 192.168.1.50 --station 87.8
+venv\Scripts\python parasite_radio.py --scope 192.168.1.50 --station 87.8 --wav radio.wav
+```
+
+Put the frequency of a strong FM station where you are in place of 87.8, and the oscilloscope's
+LAN address, from its LAN settings, in place of 192.168.1.50. Without `--scope` it tries the
+address in `RFSNITCH_SCOPE_LAN`, then USB, as spa.py does. Ctrl+C stops it, and `--wav` keeps all
+the sound in a file. Without `--station` it looks at every place where broadcast channels fold and
+takes the one whose pilot stands out most; stations that fold onto the same place cannot be told
+apart, so it names them all, and the one it takes may not be the one you want. In the United
+States, add `--deemphasis 75` [31].
+
+The default, `--time-per-div 0.2`, gives pieces of 2.8 s; `0.1` gives 1.4 s and `0.5` gives 7 s.
+We liked 0.2 best. A capture took 2.4 s to come in over the LAN and 19 s over USB, so use the LAN:
+you hear 2.8 s of sound, then a few seconds of silence while the next piece comes in. The sound
+plays through winsound on Windows, aplay on Linux and afplay on macOS; we have tried only Windows.
+
 ## References
 
 1. NewAE Technology, "CW304 Notduino Target", ChipWhisperer documentation.
@@ -2329,6 +2379,9 @@ reached 21.0 to 33.7 sigma ("Run the SPA yourself"); we have not compared the tw
     https://www.mill-max.com/sites/default/files/external/catalog/2021-02/153-201.pdf
 30. Siglent, "SIGLENT Series Probe" data sheet: the PP215. A copy at a distributor:
     https://www.welectron.com/mediafiles/datasheets/siglent/Siglent_Probe_Datasheet-Web.pdf
+31. ITU-R, Recommendation BS.450-4, "Transmission standards for FM sound broadcasting at VHF",
+    October 2019: the deviation, the pre-emphasis and the stereo pilot.
+    https://www.itu.int/rec/R-REC-BS.450-4-201910-I/en
 
 To read more:
 
