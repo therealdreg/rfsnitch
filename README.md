@@ -2302,6 +2302,108 @@ We liked 0.2 best. A capture took 2.4 s to come in over the LAN and 19 s over US
 you hear 2.8 s of sound, then a few seconds of silence while the next piece comes in. The sound
 plays through winsound on Windows, aplay on Linux and afplay on macOS; we have tried only Windows.
 
+## To do: real targets
+
+Cheap boards from the internet make good targets to practise on, and they are closer to what a real
+attack meets: their chips were not built to be measured. Each needs a few changes first. We will
+add them here one at a time, with what we changed and what came out.
+
+### The usual changes
+
+- Lift a pin or cut a track, a copper line on the board, so that the chip's VCC pins get their
+  supply only through the shunt.
+- Put the shunt between the board's supply and the chip's VCC pins, and the pickup across it, as on
+  the Notduino ("Run the SPA yourself").
+- Take off any capacitor between the shunt and the chip: it would give the chip the fast changes of
+  its current, and those would not go through the shunt ("The board").
+- If the chip then resets or gives wrong answers, give it the smallest C0G capacitor that cures it,
+  from its VCC pins to GND: start at 100 pF, and go up only as far as you must. The chip already
+  holds about 1.5 nF to 1.8 nF of its own, and every picofarad you add takes a little more of the
+  fast changes away from the shunt ("A bigger shunt: more signal, and more noise").
+- Bring out the trigger: our firmware pulses PC0, A0 on an Arduino ("The trigger").
+
+### What to have at hand
+
+- A kit of C0G capacitors, from a few pF to some nF.
+- Thin film resistors for shunts, in several values such as 10 Ω, 22 Ω and 51 Ω ("Parts that are
+  not ideal" says why thin film).
+- Thin enamelled copper wire, to join lifted pins and to bridge a cut track. Its coat insulates it:
+  take the coat off the ends before you solder them, by scraping, or with the iron if its coat is a
+  kind that melts.
+- Polyimide tape, also sold as Kapton, to cover the pad under a lifted pin. A pad is the patch of
+  copper that a pin is soldered to.
+- Copper tape, to make a GND point where you need one, near the chip.
+- Solder, flux, which helps the solder flow, isopropyl alcohol to clean the flux off, a fine
+  soldering tip, and a needle or a scalpel blade to lift pins and cut tracks.
+- A microscope or a strong magnifier: the pins of the TQFP-32 chip below are 0.8 mm apart [5].
+- A multimeter with a capacitance range, to check the capacitors you add.
+
+### An Arduino UNO clone with the ATmega328P in TQFP-32
+
+Many UNO clones carry the ATmega328P in a small square package with 32 pins, a TQFP-32, in place of
+the long 28-pin one of the Notduino, and run it at 5 V and 16 MHz, as "At 16 MHz and 5 V, as on an
+Arduino UNO" does. Ours came from AliExpress, with a CH340 as its USB-serial chip. If the PC shows
+no port for it, install the driver of that chip's maker, as "What to install on Windows" says for
+the serial adapter.
+
+Read the chip's marking first: it must say ATMEGA328P (ATmega328P-AU is the one in TQFP-32 [5]).
+With another chip, such as an ATmega328PB or an LGT8F328P, stop: its pins may do other things, and
+nothing here covers them.
+
+The pins that matter, from the data sheet's 32-pin TQFP seen from the top, pin 1 at the dot and the
+others counted counter-clockwise [5]:
+
+| Pin | What it is | What to do with it |
+|---|---|---|
+| 4 and 6 | VCC | Lift both off the board |
+| 3, 5 and 21 | GND | Leave them |
+| 18 | AVCC | Leave it on the board's 5 V |
+| 23 | PC0, A0 on the board | The trigger |
+| 30 and 31 | PD0 (RX) and PD1 (TX) | Leave them: the USB-serial chip talks through them |
+
+Both VCC pins must come off: they feed the same chip, so one left on the board's 5 V would feed it
+around the shunt. Work with the UNO unplugged, and keep it unplugged until the checks below pass:
+with its VCC pins open, the chip would get 5 V on AVCC and on its RX pin and nothing on VCC,
+against the data sheet's rule that no pin but RESET goes above VCC plus 0.5 V [5].
+
+1. Check the count: with the multimeter, pins 4 and 6 read under 1 Ω to the 5 V pin of the board's
+   header, and pins 3 and 5 under 1 Ω to a GND pin. Counted the wrong way round, the fourth and
+   sixth pins would be 30 and 28.
+2. Lift pins 4 and 6 off their pads, one at a time: heat the joint with a fine tip and lift the pin
+   just clear of its pad, with a needle or a blade slid under it.
+3. Cover the two pads with polyimide tape, so that the lifted pins cannot touch them again.
+4. Join pins 4 and 6 with a short piece of enamelled wire, arched over pin 5 without touching it:
+   pin 5 is GND, and a short there would put the whole 5 V across the shunt.
+5. Solder a 10 Ω shunt from that wire to the board's 5 V, at a point away from the chip, such as
+   the 5 V pin of the header, and the pickup across the shunt. Away from the chip, solder cannot
+   reach the lifted pins or the GND pin beside them. Use no bigger shunt at 5 V: with 51 Ω the shunt
+   would take AVCC past its 0.3 V limit ("At 16 MHz and 5 V, as on an Arduino UNO"). Ours sit on a
+   small board of their own.
+6. Leave AVCC, pin 18, on the 5 V, and the board's capacitors where they are: they are on the
+   supply's side of the shunt now.
+
+Before you plug it in, with the multimeter and the UNO unplugged:
+
+- The wire on pins 4 and 6 to the 5 V pin: the shunt's value, and nothing lower.
+- The wire to GND: not a few ohms. A few ohms means a bridge, solder that joins two pins, or the
+  wire touching pin 5.
+- AVCC, pin 18, to the 5 V pin: under 1 Ω.
+- Pins 3 to 7: look at them under the magnifier, with no bridge between neighbours.
+
+Then plug it in and load the firmware: the UNO's bootloader takes the 16 MHz builds over its USB at
+115200 ("Load the firmware"). Ours had lost its bootloader, and the USBasp on the UNO's ISP header,
+marked ICSP, wrote optiboot back, as "A new chip" says; we left the UNO's USB plugged in. With the
+firmware running, measure in DC: the wire on pins 4 and 6 to GND must read 3.8 V or more and no
+more than 0.5 V below the 5 V pin, and the shunt under 0.3 V ("Check the supply and the clock").
+Across the 10 Ω shunt, expect tens of millivolts: our Notduino's chip took 5.2 mA at 16 MHz with
+3.98 V on its VCC. If it reads under 1 mV, unplug it: the wire is open, or the chip does not run.
+The trigger probe goes on A0, which is PC0.
+
+We have done this once, with an earlier version of our programs and firmware, through the pickup and
+the amplifier: the CPA found the key from 300 captures, and the SPA the password in 36 s at M = 1.
+The same day they also found a key and a 12-character password that we had drawn at random and
+nobody had seen. Next on this board: the same attacks with this repository's spa.py and cpa.py.
+
 ## References
 
 1. NewAE Technology, "CW304 Notduino Target", ChipWhisperer documentation.
