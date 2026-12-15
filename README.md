@@ -240,6 +240,24 @@ oscilloscope up and reads each capture over USB or the LAN (a local network). It
 chip through the USB-serial adapter: spa.py sends password attempts, cpa.py sends messages to
 encrypt, and both read the chip's answers. They are the programs of the two lessons.
 
+### The oscilloscope records a window of voltages
+
+The oscilloscope records each sample as a whole number, a code, and its codes cover only a window of
+voltages: the volts per division sets how tall the window is, and the offset where it sits (a
+positive offset moves the window down and the trace up on the screen). On our SDS1202X-E the window
+is about 10 divisions tall, a little taller than the screen's 8 divisions [32], so a trace that
+stays on the screen is inside it. A sample past the window gets the code at its edge, so a trace
+that goes past it comes out clipped, flat where its peaks were, and those peaks are lost; the flat
+parts sit past the screen's edges, out of sight. spa.py and cpa.py move the offset so that the
+signal sits in the middle of the window, and print it: at the lessons' 0.2 V a division,
+`auto offset: +0.16 V, the window -1.160 to +0.832 V` in the SPA lesson's "Run the attack". They
+warn when samples clip or come close to the window's edges, and the SPA lesson's "Run the attack"
+says what to do about it. A larger volts per division makes the window taller, but go up one step at
+a time: a larger scale also records more of the oscilloscope's own noise ("A bigger shunt: more
+signal, and more noise").
+
+![A trace inside the oscilloscope's window, and one past it, clipped](docs/img/concept_window.png)
+
 ## The oscilloscope's ground
 
 A probe shows the voltage at its tip against its ground clip, the clip on the wire at its side. On
@@ -274,7 +292,9 @@ as it does on our bench. So never put one probe across the shunt, its tip on one
 the other. Both ends sit near the supply's 3.3 V, and the clip would join either of them to GND
 through the oscilloscope. Keep to the rule even where nothing seems to join the two grounds: the
 earth wires of a desktop PC and of the oscilloscope can join them, and so can one more cable or
-probe.
+probe. A multimeter on its own battery, set to DC volts with its red lead in the socket marked V,
+and with no other cable, is joined to nothing else, and on volts its leads let almost no current
+through, so its two leads can go across the shunt, as "Check the supply and the clock" does.
 
 ![A ground clip on the shunt makes a short circuit](docs/img/ground_short.png)
 
@@ -285,11 +305,14 @@ can go anywhere [33]. Do not do it. The oscilloscope's ground, with every ring, 
 every ground clip, then takes the voltage of whatever the clip touches, measured against earth. On a
 circuit fed from the mains that can be hundreds of volts [33]: if you touch that metal while you
 touch anything joined to earth, such as another instrument's metal, a current goes through you, "a
-dangerous or deadly shock hazard" [33]. Plug the oscilloscope into a socket with an earth contact,
-as its manual asks [32]. A power strip or plug adapter with no earth contact cuts the earth off as a
-cut wire does [32]. Most earthed plugs carry the earth as a third pin or as metal strips on their
-sides, but a contact you can see does not prove that the socket's earth is wired: a plug-in socket
-tester shows it.
+dangerous or deadly shock hazard" [33]. With the earth cut off, the oscilloscope's USB cable still
+joins its ground to the PC's: a laptop on its battery then takes the clip's voltage too, on its
+metal and its ports, and a desktop PC with an earthed plug, joined to earth by its mains cable,
+joins the clip's point to earth through the USB cable, a short circuit. Plug the oscilloscope into a
+socket with an earth contact, as its manual asks [32]. A power strip or plug adapter with no earth
+contact cuts the earth off as a cut wire does [32]. Most earthed plugs carry the earth as a third
+pin or as metal strips on their sides, but a contact you can see does not prove that the socket's
+earth is wired: a plug-in socket tester shows it.
 
 ![With the earth cut off, the oscilloscope's metal takes the clip's voltage](docs/img/ground_no_earth.png)
 
@@ -336,6 +359,10 @@ supply still gets through it.
   the PC first.
 - Never leave a ground clip hanging loose: it is the oscilloscope's ground, and it can swing onto a
   pin [33]. Keep a probe you do not use away from the board.
+- Tape the probes' cables and the amplifier's coax to the table, or weigh them down, and leave each
+  ground lead as the setup asks. A probe's cable that hangs off the table can catch on your clothes
+  and pull the board and the oscilloscope off it [34], and so can the coax. A probe that moves can
+  also slip off its test point, as "The probes" shows.
 - Never probe inside anything that plugs into a wall socket, such as a phone charger: parts of it
   can sit hundreds of volts away from earth [33], and a ground clip there shorts them to earth
   through the oscilloscope.
@@ -671,8 +698,8 @@ Wire everything with all the USB cables unplugged. On the Notduino, the pins com
 
 | From | To |
 |---|---|
-| The trigger probe's tip, with the probe in the oscilloscope's EXT input | PC0: the pin marked 0 on JP3, or the T.TRIG test point (A0 on an Arduino) |
-| The trigger probe's ground clip | GND |
+| The trigger probe's ground clip, with the probe in the oscilloscope's EXT input | GND |
+| The trigger probe's tip | PC0: the pin marked 0 on JP3, or the T.TRIG test point (A0 on an Arduino) |
 | The USB-serial adapter's TX | JP4 pin 4, RXD, the chip's RX |
 | The adapter's RX | JP4 pin 3, TXD, the chip's TX |
 | The adapter's GND | JP4 pin 1, GND |
@@ -885,6 +912,14 @@ If it does not work:
 - Ctrl+C stops a run after the capture in progress.
 - If the `auto offset` line ends with a warning that the traces span only a few codes, check the
   pickup and the amplifier's power.
+- If spa.py's output mentions `a larger volts per division`, the signal went past the edge of the
+  oscilloscope's window or came close to it ("The oscilloscope records a window of voltages"). With
+  the amplifier, first check that the 50 Ω terminator is on channel 1 ("The amplifier and the 50 Ω
+  load"), and if it is not, unplug the amplifier's USB-C before you put it on ("Wire it"), plug the
+  USB-C back in, and run again. If it was on, or with `--probe` or `--coax`, add `--volts-per-div`
+  one step above the run's scale: 0.5 after the 0.2 that spa.py sets unless you give another, 0.2
+  after `--probe`'s 0.1, 0.05 after `--coax`'s 0.02. Use the option, not the oscilloscope's scale
+  knob: spa.py sets the scale itself. cpa.py warns the same way and takes the same option.
 - If spa.py says there is no trigger, check the probe on PC0 and on EXT.
 - If M keeps doubling, check the cables and the amplifier's power: in the runs of this README, M
   stayed at 1 or 2 through the transformer and the amplifier, and went up to 16 through a probe
@@ -1624,13 +1659,13 @@ is plugged in. Leave JP2 empty, as "Build the board" says.
 
 Switch a passive probe to 10X and plug it into channel 1. If the 50 Ω terminator of the lessons is
 on channel 1, take it off: a passive probe is made for the oscilloscope's own input. If you have
-never used the probe, compensate it first, as the oscilloscope's manual says: put its tip on the
-probe compensation output and its ground clip on the ground terminal under it, press Auto Setup, and
-turn the screw in the small hole on the probe with a plastic screwdriver until the wave's corners
-are square, neither rounded nor peaked. Then put its tip on the T.VCC test point, the chip's end of
-R1, and its ground clip on the GND test point next to the RST button, as in the photo. A ground
-spring in place of the clip, or a coax cable in place of the probe, picks up much less radio
-("Less noise: a ground spring or a coax cable").
+never used the probe, compensate it first, as the oscilloscope's manual says [32]: put its ground
+clip on the ground terminal under the probe compensation output and its tip on that output, press
+Auto Setup, and turn the screw in the small hole on the probe with a plastic screwdriver until the
+wave's corners are square, neither rounded nor peaked. Then put its ground clip on the GND test
+point next to the RST button, and its tip on the T.VCC test point, the chip's end of R1, as in the
+photo. A ground spring in place of the clip, or a coax cable in place of the probe, picks up much
+less radio ("Less noise: a ground spring or a coax cable").
 
 Channel 1 runs in AC coupling, which puts a capacitor in the oscilloscope's input: the steady
 3.07 V stays out, and only the changes come through, at 0.1 V a division. spa.py and cpa.py set this
@@ -1648,8 +1683,8 @@ hook on the metal, and -0.056 to +0.028 V the time we had soldered next to it.
 
 ![The trigger probe on T.TRIG](docs/img/plain_trigger.jpg)
 
-Switch the second probe to 1X and plug it into the EXT input. Put its tip on the T.TRIG test point,
-which is the chip's pin PC0, and its ground clip on the same GND test point as the first probe's.
+Switch the second probe to 1X and plug it into the EXT input. Put its ground clip on the same GND
+test point as the first probe's, and its tip on the T.TRIG test point, which is the chip's pin PC0.
 
 Then plug the serial adapter back into the PC and check T.VCC with the firmware running, with a
 multimeter or on the oscilloscope. On the oscilloscope, press Auto among the trigger buttons, so
@@ -2033,10 +2068,19 @@ both from the back of the board:
 
 ![The ground spring on T.VCC, from the back of the board](docs/img/plain_spring.jpg)
 
-We held the probe by hand. Hold it still for the whole run: two of our three tries lost the
-contact. With the spring, each capture carried 2.1 mV rms of noise, the FM band fell to 0.9 mV,
-and the SPA found the password at M = 1 with 25.5 to 32.9 sigma, about what the transformer and
-the amplifier gave.
+The spring is the oscilloscope's ground, as the clip was, so its free end goes on GND only: on JP2's
+pin 5 or 6, with no jumper on JP2, as "Build the board" asks. Pins 1 and 2, the row next to R1, are
+R1's two ends, and the spring on either would join it to GND, a short circuit ("The oscilloscope's
+ground"). With the board off, check with the multimeter on its ohms range that the pin you will
+touch reads under 1 Ω to the GND test point next to the RST button, and still does after a few
+seconds. Type `venv\Scripts\python spa.py --port COM5 --probe` without pressing Enter; with the
+board off, put the probe in place, then plug in the serial adapter and press Enter with your other
+hand. We held the probe by hand for the whole run, 38 s of captures after a few seconds of setting
+up, and two of our three tries lost the contact: hold it still, or fix it in place with tape, which
+we have not tried. If it slips, lift it off, press Ctrl+C and unplug the serial adapter before you
+put it back. The coax cable below needs no hand on the board. With the spring, each capture carried
+2.1 mV rms of noise, the FM band fell to 0.9 mV, and the SPA found the password at M = 1 with 25.5
+to 32.9 sigma, about what the transformer and the amplifier gave.
 
 NewAE's guide connects the oscilloscope through the SMA connector [1], and a coax cable leaves
 almost no loop at the board: its shield joins the board's GND right at the connector. Put a jumper
@@ -2358,8 +2402,8 @@ reached 21.0 to 33.7 sigma ("Run the SPA yourself"); we have not compared the tw
 The probe's long ground lead picks up more than noise: the strongest line of its FM band, at
 87.8 MHz, is a music station ("Less noise: a ground spring or a coax cable"). parasite_radio.py
 plays that station on the PC, out of the oscilloscope's own samples: a parasite radio, living off a
-wire that nobody meant as an antenna. It needs the 10X probe on channel 1, its tip on T.VCC and its
-long ground clip on GND with the lead hanging, as in "The probes". It talks only to the
+wire that nobody meant as an antenna. It needs the 10X probe on channel 1, its long ground clip on
+GND with the lead hanging and its tip on T.VCC, as in "The probes". It talks only to the
 oscilloscope, so the board may run any firmware; with the board off, "Less noise: a ground spring or a coax cable" measured
 about half the FM.
 
@@ -2438,11 +2482,67 @@ add them here one at a time, with what we changed and what came out.
   kind that melts.
 - Polyimide tape, also sold as Kapton, to cover the pad under a lifted pin. A pad is the patch of
   copper that a pin is soldered to.
-- Copper tape, to make a GND point where you need one, near the chip.
+- Copper tape, to make a GND point near the chip: solder it to a GND pad and check it as "Probes on
+  a board you did not build" checks a GND point.
 - Solder, flux, which helps the solder flow, isopropyl alcohol to clean the flux off, a fine
-  soldering tip, and a needle or a scalpel blade to lift pins and cut tracks.
+  soldering tip, desoldering braid to take solder off, and a needle or a scalpel blade to lift pins
+  and cut tracks.
 - A microscope or a strong magnifier: the pins of the TQFP-32 chip below are 0.8 mm apart [5].
 - A multimeter with a capacitance range, to check the capacitors you add.
+- Alligator clips for the multimeter's leads, so that a lead holds a point on its own.
+
+### Probes on a board you did not build
+
+A board you did not build may have no GND point marked near its chip, and nothing on it tells you
+whether its ground is the oscilloscope's. Take these steps only with a low-voltage board like ours,
+at 3.3 V or 5 V, powered from a USB port of the PC that the oscilloscope's USB cable goes to,
+straight or through a USB hub, as in the lessons: that PC joins the board's GND to the
+oscilloscope's ground. With the oscilloscope on the LAN, plug its USB cable into that PC too, and
+keep it there while a probe is on the board. Leave a board that runs from a battery or from its own
+power adapter for later, and never probe a board fed from the mains, such as one inside anything
+that plugs into a wall socket ("Good habits"). On the UNO clone below, the header's GND and A0 are
+the points, so only the measurement is left, after its own checks.
+
+With the board's USB cable unplugged:
+
+- Find a GND point near the chip, not on the chip's pins. The chip's data sheet gives its GND pins:
+  on the UNO clone's TQFP-32, pins 3, 5 and 21, counted as its section shows [5]. With the
+  multimeter on its ohms range, a test point, a pad or a header pin that reads under 1 Ω to one of
+  them, and still does after a few seconds, is GND. If the ground clip cannot hold it, solder a
+  short wire to it. Every clip you put on it must touch nothing else, no pin of the chip and no
+  other pad [33].
+- Give the probe something to hook at each pin you will measure. Never hold a probe's tip, or a
+  multimeter's, on a chip's pin while the board runs: the TQFP-32's pins are 0.8 mm apart [5], and a
+  tip that slips touches two of them, a short that can damage the board, and a spark there can
+  damage the tip [34]. Solder a short piece of the enamelled wire, its coat off at both ends, to the
+  pin, bend its free end into a small loop for the hook, clear of every other pin and pad, and tape
+  the wire down next to the chip so that the probe does not pull on the pin. Or solder it to a test
+  point or a pad that reads under 1 Ω to the pin.
+- Look at each joint under the magnifier: no solder may join it to the next pin, and if it does,
+  take the solder off with desoldering braid and the iron. Then check with the ohms range that each
+  wire reads under 1 Ω to its pin, and not a few ohms to GND.
+
+![A probe tip slipping between two pins, and a wire soldered to the pin](docs/img/habit_slip.png)
+
+Then measure, before any probe goes on, as the drawing below shows:
+
+1. Clip the multimeter's black lead, in the socket marked COM, to your GND point. Put its red lead
+   in the socket marked V, not in the one for amperes (A), and its dial on volts, on a range of 20 V
+   or more if it has ranges. With the oscilloscope's USB cable in the PC, plug the board's USB cable
+   into the same PC, with no probe on the board and every probe kept away from it.
+2. Touch the red lead to the ring of a free oscilloscope input, or to the metal of a probe's plug in
+   one, first in DC volts, then in AC volts: both should read close to 0 V, about what the meter
+   shows with its two leads touching each other.
+3. If either reads more, with or without a minus sign (a supply point reads about -3.3 V or -5 V),
+   your point is not GND, or something keeps the board's GND apart from the oscilloscope's ground,
+   and a ground clip there would join two points at different voltages ("The oscilloscope's
+   ground"). Unplug the board's USB cable from the PC before you touch the board, and put no probe
+   on it until you know why: check the point, and where each USB cable goes.
+
+![Where the multimeter goes before the first probe](docs/img/habit_measure.png)
+
+When both read close to 0 V, unplug the board's USB cable and put the probes on as "Good habits"
+says: each ground clip on your GND point first, then each tip.
 
 ### An Arduino UNO clone with the ATmega328P in TQFP-32
 
@@ -2499,11 +2599,15 @@ Before you plug it in, with the multimeter and the UNO unplugged:
 Then plug it in and load the firmware: the UNO's bootloader takes the 16 MHz builds over its USB at
 115200 ("Load the firmware"). Ours had lost its bootloader, and the USBasp on the UNO's ISP header,
 marked ICSP, wrote optiboot back, as "A new chip" says; we left the UNO's USB plugged in. With the
-firmware running, measure in DC: the wire on pins 4 and 6 to GND must read 3.8 V or more and no
-more than 0.5 V below the 5 V pin, and the shunt under 0.3 V ("Check the supply and the clock").
+firmware running, measure in DC at the end of the wire that meets the shunt, away from the chip: to
+GND it must read 3.8 V or more and no more than 0.5 V below the 5 V pin, and the shunt under 0.3 V
+("Check the supply and the clock").
 Across the 10 Ω shunt, expect tens of millivolts: our Notduino's chip took 5.2 mA at 16 MHz with
 3.98 V on its VCC. If it reads under 1 mV, unplug it: the wire is open, or the chip does not run.
-The trigger probe goes on A0, which is PC0.
+Unplug the UNO. If the header has sockets, push a short piece of solid wire into A0 and another
+into a GND socket, for the hook and the clips to hold. Then measure as "Probes on a board you did
+not build" says, unplug the UNO again, and put the trigger probe's ground clip on GND, then its
+tip on A0, which is PC0.
 
 We have done this once, with an earlier version of our programs and firmware, through the pickup and
 the amplifier: the CPA found the key from 300 captures, and the SPA the password in 36 s at M = 1.
@@ -2591,8 +2695,10 @@ nobody had seen. Next on this board: the same attacks with this repository's spa
     October 2019: the deviation, the pre-emphasis and the stereo pilot.
     https://www.itu.int/rec/R-REC-BS.450-4-201910-I/en
 32. Siglent, "SDS1000X-E & SDS1000X-U Digital Oscilloscope User Manual", UM0101E-E05A, July 2020:
-    page III (the protective earth), page IX (the power cord and the front panel terminals) and
-    page 126 (Math, addition or subtraction).
+    page III (the protective earth), page IX (the power cord and the front panel terminals), pages 6
+    to 8 (compensating a probe, its ground clip on the ground terminal before its tip goes on the
+    output), page 126 (Math, addition or subtraction) and page 155 (the screen's grid of 14 by 8
+    divisions).
     https://www.siglent.com/wp-content/uploads/2024/08/SDS1000X-ESDS1000X-U_UserManual_UM0101E-E05A.pdf
 33. Tektronix, "ABCs of Probes", primer 60W-6053-8, 2004: pages 15 and 16 (differential
     measurements), 19 and 20 (floating measurements, floating the oscilloscope) and 44 and 45
