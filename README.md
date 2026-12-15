@@ -240,6 +240,106 @@ oscilloscope up and reads each capture over USB or the LAN (a local network). It
 chip through the USB-serial adapter: spa.py sends password attempts, cpa.py sends messages to
 encrypt, and both read the chip's answers. They are the programs of the two lessons.
 
+## The oscilloscope's ground
+
+A probe shows the voltage at its tip against its ground clip, the clip on the wire at its side. On
+the board, every ground clip goes on GND. A ground clip on any other point can join that point to
+GND through the oscilloscope: a short circuit.
+
+### Every ground clip is the same wire
+
+Each input of the oscilloscope (channel 1, channel 2 and EXT) is a BNC socket: a contact in the
+middle for the signal, and a metal ring round it. Inside, a metal frame joins every ring. The mains
+cable, the cable to the wall socket, has an earth wire that joins that frame to the socket's earth
+contact, and through the building's wiring to earth [32]. On a probe, every metal part you can
+touch, except its tip and the pin inside its plug, is joined to the ring of its plug, its ground
+clip too [33]. So on ours every ground clip is the same wire, the oscilloscope's ground, whatever
+input its probe is in, and so is the shield of every coax cable on an input. Most oscilloscopes are
+built this way; the few made to float away from earth say so in their manual [33].
+
+The board's GND is a different wire until something joins the two. On our bench the trigger probe's
+clip and the USB cables do: the oscilloscope and the serial adapter, which powers the board, both go
+to the PC by USB.
+
+![Every ground clip is the same wire](docs/img/ground_one_wire.png)
+
+### A ground clip on anything but GND makes a short circuit
+
+Two ground clips on two points at different voltages join those points through the oscilloscope, and
+a current flows through it [34]. That is a short circuit: a path that holds back almost no current,
+so a large current can flow, and it can damage the board or the probe [34].
+
+One clip alone makes the same short when the board's GND already reaches the oscilloscope's ground,
+as it does on our bench. So never put one probe across the shunt, its tip on one end and its clip on
+the other. Both ends sit near the supply's 3.3 V, and the clip would join either of them to GND
+through the oscilloscope. Keep to the rule even where nothing seems to join the two grounds: the
+earth wires of a desktop PC and of the oscilloscope can join them, and so can one more cable or
+probe.
+
+![A ground clip on the shunt makes a short circuit](docs/img/ground_short.png)
+
+### Never cut the earth off
+
+Some people cut the oscilloscope's earth off, so that its ground no longer joins earth and its clip
+can go anywhere [33]. Do not do it. The oscilloscope's ground, with every ring, every metal part and
+every ground clip, then takes the voltage of whatever the clip touches, measured against earth. On a
+circuit fed from the mains that can be hundreds of volts [33]: if you touch that metal while you
+touch anything joined to earth, such as another instrument's metal, a current goes through you, "a
+dangerous or deadly shock hazard" [33]. Plug the oscilloscope into a socket with an earth contact,
+as its manual asks [32]. A power strip or plug adapter with no earth contact cuts the earth off as a
+cut wire does [32]. Most earthed plugs carry the earth as a third pin or as metal strips on their
+sides, but a contact you can see does not prove that the socket's earth is wired: a plug-in socket
+tester shows it.
+
+![With the earth cut off, the oscilloscope's metal takes the clip's voltage](docs/img/ground_no_earth.png)
+
+### Across the shunt with two probes and Math
+
+With two probes you can see the voltage across the shunt: both clips on GND, one tip on each end,
+and the oscilloscope's Math function subtracts channel 2 from channel 1, point by point [32]. That
+works for slow signals far above the noise [33], but the chip's changes are fast and small.
+
+A movement shared by both ends of the shunt is the common mode, such as the supply moving each time
+an LED on it blinks ("The transformer"). Math takes it out only as far as the two probes and the two
+channels match: if channel 1 reads 1 % higher than channel 2, 1 % of the common mode stays. They
+never match exactly, in gain or in delay, and the faster the common mode changes, the more of it
+stays [33].
+
+The lessons read the shunt through the pickup. "With only an oscilloscope" uses one probe instead,
+on the chip's end of the shunt against GND, on a board whose capacitors keep the supply's end of the
+shunt nearly still ("The board").
+
+![Across the shunt with two probes and Math](docs/img/ground_math.png)
+
+### A differential probe, and the pickup
+
+A differential probe does the subtraction in the probe. It has two tips, neither of them a ground
+clip, and an amplifier that sends their difference to one channel [33], as long as both tips stay
+within the voltages its manual allows [35]. It ignores what is common to both ends of the shunt far
+better than two probes and Math, over a wider range of frequencies [33], [35].
+
+Our pickup puts no ground on the shunt either, so it makes no short. The transformer's primary sits
+across the shunt and touches no ground, no wire joins it to the secondary, and one end of the
+secondary becomes the oscilloscope's ground ("Where the secondary gets its ground"). Its data sheet
+promises nothing about how much voltage it can hold between its two coils [18], so keep it on
+low-voltage boards like this one, at 3.3 V or 5 V. "The transformer" says how much of a moving
+supply still gets through it.
+
+![Across the shunt with no ground clip on it](docs/img/ground_differential.png)
+
+### Good habits
+
+- Plug the probe into the oscilloscope first, then clip its ground on GND (on the Notduino, the GND
+  test point next to the RST button, as "The probes" shows), then put its tip on the point. Take it
+  off the other way round: the tip first, then the ground clip, then the plug [33].
+- As far as you can, move probes and clips with the board off [34]: unplug the serial adapter from
+  the PC first.
+- Never leave a ground clip hanging loose: it is the oscilloscope's ground, and it can swing onto a
+  pin [33]. Keep a probe you do not use away from the board.
+- Never probe inside anything that plugs into a wall socket, such as a phone charger: parts of it
+  can sit hundreds of volts away from earth [33], and a ground clip there shorts them to earth
+  through the oscilloscope.
+
 ## SPA: a password from the power trace
 
 SPA looks straight at the power a chip uses while it works [3]. When the path the code takes
@@ -585,9 +685,10 @@ Wire everything with all the USB cables unplugged. On the Notduino, the pins com
 
 TX sends and RX receives, so they cross. RESET restarts the chip, and spa.py and avrdude switch DTR
 to restart it. The trigger probe's ground clip is joined to the oscilloscope's ground: put it on GND
-only. Its 1X/10X switch can stay in either position (at 10X the probe divides the voltage by 10):
-both trigger at the level spa.py sets. Screw on both of the amplifier's cables before you plug in
-its USB-C, and never plug or unplug them while it has power: its seller forbids it.
+only ("The oscilloscope's ground" says why). Its 1X/10X switch can stay in either position (at 10X
+the probe divides the voltage by 10): both trigger at the level spa.py sets. Screw on both of the
+amplifier's cables before you plug in its USB-C, and never plug or unplug them while it has power:
+its seller forbids it.
 
 #### Load the firmware
 
@@ -1514,7 +1615,7 @@ run avrdude, spa.py or cpa.py.
 
 Put the probes on with the board off: unplug the serial adapter from the PC first, as "Wire it"
 says for every wire. Each probe's ground clip is joined to the oscilloscope's ground, so put it only
-on a GND point.
+on a GND point ("The oscilloscope's ground" says why).
 
 ![The probe on the T.VCC test point](docs/img/plain_probe.jpg)
 
@@ -2489,6 +2590,18 @@ nobody had seen. Next on this board: the same attacks with this repository's spa
 31. ITU-R, Recommendation BS.450-4, "Transmission standards for FM sound broadcasting at VHF",
     October 2019: the deviation, the pre-emphasis and the stereo pilot.
     https://www.itu.int/rec/R-REC-BS.450-4-201910-I/en
+32. Siglent, "SDS1000X-E & SDS1000X-U Digital Oscilloscope User Manual", UM0101E-E05A, July 2020:
+    page III (the protective earth), page IX (the power cord and the front panel terminals) and
+    page 126 (Math, addition or subtraction).
+    https://www.siglent.com/wp-content/uploads/2024/08/SDS1000X-ESDS1000X-U_UserManual_UM0101E-E05A.pdf
+33. Tektronix, "ABCs of Probes", primer 60W-6053-8, 2004: pages 15 and 16 (differential
+    measurements), 19 and 20 (floating measurements, floating the oscilloscope) and 44 and 45
+    (safety).
+34. J. van Woudenberg, C. O'Flynn, "The Hardware Hacking Handbook: Breaking Embedded Security with
+    Hardware Attacks", No Starch Press, November 2021: chapter 2 (Digital Oscilloscope).
+    https://nostarch.com/hardwarehacking
+35. NewAE Technology, "CW501 Differential Probe", ChipWhisperer documentation.
+    https://chipwhisperer.readthedocs.io/en/latest/Tools/CW501%20Differential%20Probe.html
 
 To read more:
 
