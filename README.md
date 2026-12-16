@@ -477,6 +477,34 @@ The steps are gone. The short spikes at each switch are fast, so the filter keep
 the filter, each capture with the LED was 20 mV to 27 mV rms away from the average, instead of
 32 mV to 37 mV.
 
+spa.py and cpa.py have a second filter, a low-pass filter, which works the other way round: it
+keeps what is slower than about 10 MHz, the 8 MHz ticks of these lessons included. They leave it
+off unless you add `--low-pass` to the command. It works on the captures in the PC, after the
+oscilloscope has sent them, so the oscilloscope's screen does not change. The oscilloscope's
+20 MHz bandwidth limit ("Words you will meet"), which spa.py and cpa.py turn on, also weakens what
+is fast, but it starts at a higher frequency and takes less away. The low-pass filter takes a
+little off 8 MHz already, weakens what is faster than 10 MHz, anything that repeats more often than
+once every 100 ns, and takes away almost all of what is faster than 17 MHz. With the high-pass and
+the low-pass filter together, what is left lies mostly between 0.5 MHz and 10 MHz. What repeats
+once a tick, 8 MHz, keeps 86 % of its size, but the faster wiggles inside each burst go, so the
+bursts come out smaller.
+
+Leave it off with the pickup and the amplifier of these lessons: there it gained little on our
+bench. In four runs with it and four without, half of them with the LED blinking, spa.py took as
+many captures with it as without it, 259 without the LED and 555 with the LED blinking, and cpa.py
+needed about as many, 225 to 425 with it and 225 to 300 without it (medians, counted as "How many
+captures" does). On another night, one cpa.py run through the same pickup and amplifier needed a
+median of 250 traces, and 200 once put through the low-pass filter afterwards.
+
+Add `--low-pass` to the spa.py or cpa.py command when the chip's signal comes to channel 1 through
+the 10X probe of "With only an oscilloscope" instead, with its long ground clip: the clip picks up
+FM radio, whose band runs from 87.5 MHz to 108 MHz in most countries ("What the probe sees"). On
+our Notduino of the lessons, set up that way, spa.py and cpa.py needed several times fewer captures
+with it ("The SPA through the probe", "The CPA through the probe"). Through the coax cable from the
+board's SMA connector ("Less noise: a ground spring or a coax cable") it saved no captures at
+8 MHz. Where the rest of this README speaks of spa.py's or cpa.py's filter, it means the high-pass
+filter.
+
 ### Lining up the captures
 
 The oscilloscope takes a sample every 2 ns, on its own clock. The trigger edge comes from the chip,
@@ -922,8 +950,10 @@ If it does not work:
   knob: spa.py sets the scale itself. cpa.py warns the same way and takes the same option.
 - If spa.py says there is no trigger, check the probe on PC0 and on EXT.
 - If M keeps doubling, check the cables and the amplifier's power: in the runs of this README, M
-  stayed at 1 or 2 through the transformer and the amplifier, and went up to 16 through a probe
-  alone ("With only an oscilloscope").
+  stayed at 1 or 2 through the transformer and the amplifier. With a 10X probe on channel 1 in
+  their place ("With only an oscilloscope"), M went up to 64 on our Notduino of the lessons; there
+  `--low-pass` ("The filter") kept it at 8 or under. If it keeps doubling with `--low-pass` too,
+  check that the probe's hook holds the metal of the test point ("The probes").
 
 spa.py does all the steps above:
 
@@ -938,8 +968,10 @@ spa.py does all the steps above:
    it doubles M and tries the position again.
 5. It stops when the chip answers `OK`.
 
-`--averages M` starts with more captures per attempt, `--raw` leaves out the alignment and the
-filter, and `--save FILE` keeps the averaged traces of each position in a new NumPy file.
+`--averages M` starts with more captures per attempt. `--raw` leaves out the alignment and the
+high-pass filter, and `--low-pass` adds the low-pass filter; both filters are in "The filter", and
+spa.py stops with a message if you give `--raw` and `--low-pass` together. `--save FILE` keeps the
+averaged traces of each position, as spa.py scored them, in a new NumPy file.
 `venv\Scripts\python spa.py --help` lists the others.
 
 ## CPA: an AES key from many power traces
@@ -1276,10 +1308,13 @@ cpa.py does all the steps above:
 4. Every 50 captures it runs the attack on all the captures so far, and stops as soon as the key
    checks out, or at 1,000 captures.
 
-`--traces N` uses at most N traces, `--every N` runs the attack every N traces, `--raw` leaves out
-the alignment and the filter, `--save FILE` keeps the traces in a new NumPy file, and `--load FILE`
-runs the attack again on such a file, with no oscilloscope or chip. Ctrl+C stops a run after the
-capture in progress. `venv\Scripts\python cpa.py --help` lists the others.
+`--traces N` uses at most N traces, and `--every N` runs the attack every N traces. `--raw` leaves
+out the alignment and the high-pass filter, and `--low-pass` adds the low-pass filter; both filters
+are in "The filter" in the SPA lesson, and cpa.py stops with a message if you give `--raw` and
+`--low-pass` together. `--save FILE` keeps the traces as cpa.py attacked them in a new NumPy file.
+`--load FILE` runs the attack again on such a file, with no oscilloscope or chip; it refuses
+`--low-pass`, since the file holds its traces filtered as in their own run. Ctrl+C stops a run
+after the capture in progress. `venv\Scripts\python cpa.py --help` lists the others.
 
 ## With only an oscilloscope
 
@@ -1339,8 +1374,8 @@ Plug the oscilloscope's USB port, at its back, into the PC.
 5. Let Python reach the oscilloscope and check it with findscope.py, as "Let Python reach the
    oscilloscope" in "Run the SPA yourself" says.
 6. Put the probes on and check T.VCC ("The probes").
-7. Run spa.py with `--probe` ("The SPA through the probe").
-8. Load the AES firmware and run cpa.py with `--probe` ("The CPA through the probe").
+7. Run spa.py with `--probe --low-pass` ("The SPA through the probe").
+8. Load the AES firmware and run cpa.py with `--probe --low-pass` ("The CPA through the probe").
 
 The other parts compare these captures with those of the lessons, and our two boards with each
 other.
@@ -1696,13 +1731,15 @@ is set to 3.3 V.
 
 ### The SPA through the probe
 
-The chip still has the password firmware of "The serial adapter". Add `--probe` to spa.py:
+The chip still has the password firmware of "The serial adapter". Add `--probe` to spa.py, and
+`--low-pass` ("The filter"):
 
 ```
-venv\Scripts\python spa.py --port COM5 --probe
+venv\Scripts\python spa.py --port COM5 --probe --low-pass
 ```
 
-A real run on our first board, with no LED:
+A real run on our first board, with no LED and without `--low-pass` (with it, the output has the
+same kinds of lines, and none of them names the option):
 
 ```
 scope: Siglent Technologies SDS1202X-E over USB (USB0::62701::60986::<serial number>::0::INSTR)
@@ -1747,6 +1784,25 @@ to 104 mV away from the reference, and the noise moves the wrong ones up to 164 
 of 16 captures the noise shrinks, and `d` stands out: up to 56 mV, against 32 mV at most for the
 others.
 
+We have not run spa.py with `--low-pass` on the first board. The run above was made with
+`--save FILE`, which keeps its averages. Put through the low-pass filter afterwards, with a script
+of ours that is not in this repository, they made each character stand out by at least 49.9 sigma
+at M = 16, against 7.5 to 14.9 as the run printed.
+
+On our Notduino of the lessons the option made such runs much shorter. That board, with C2 to C7
+left out, ran at 8 MHz and 3.3 V, with no LED. We took its pickup out, plugged a 10 Ω shunt into
+R1's receptacles ("Plug-in shunts" in "At 16 MHz and 5 V, as on an Arduino UNO"), and put the 10X
+probe on T.VCC, with its long ground clip on the GND test point next to the RST button. We ran
+spa.py four times, without the option, with it twice, then without it again, so that a change that
+builds up slowly on the bench would affect the runs with and without it alike:
+
+| Run | `--low-pass` | Captures | Time | M up to |
+|---|---|---|---|---|
+| 1 | no | 17,131 | 40 minutes | 64 |
+| 2 | yes | 1,406 | 3.3 minutes | 8 |
+| 3 | yes | 740 | 1.8 minutes | 4 |
+| 4 | no | 8,843 | 21 minutes | 32 |
+
 ### What the probe sees
 
 ![The check of "0" through the probe and through the amplifier](docs/img/plain_1_probe_and_lna.png)
@@ -1778,7 +1834,8 @@ after the trigger, after spa.py's filter and alignment:
   strongest line is at 87.8 MHz, in the FM radio band (87.5 MHz to 108 MHz in most countries), with
   others from 92.6 MHz to 106.1 MHz in our runs. The 87.8 MHz line is an FM station: a radio
   receiver, a HackRF, tuned there played a strong music station. The oscilloscope's 20 MHz limit
-  weakens these lines without taking them out, and "Less noise: a ground spring or a coax cable"
+  weakens these lines without taking them out. `--low-pass` takes almost all of them out of the
+  traces that spa.py and cpa.py use ("The filter"). "Less noise: a ground spring or a coax cable"
   looks for where they get in on our second board.
 - Two spikes. With the tip on GND the average stays within about 12 mV except at the two edges of
   the trigger pulse, where it jumps by about 60 mV. They come with the trigger pin's switching, not
@@ -1818,11 +1875,11 @@ To check it, open miniterm with `--dtr 0`, as for the password firmware. Nothing
 type 32 hexadecimal digits and press Enter (nothing shows while you type), and it answers the
 ciphertext, then `pt: `. With the lessons' key, 32 zeros give `b55522f3dd5d9d20324cd8b80f508af8`.
 On Linux and macOS, opening the port may restart the chip, and then `aes` and `pt: ` show first.
-Close miniterm. The default of 1,000 traces was not enough on our first board, so give cpa.py
-more:
+Close miniterm. The default of 1,000 traces was not enough on our first board without `--low-pass`,
+so give cpa.py more, and add `--low-pass` ("The filter"):
 
 ```
-venv\Scripts\python cpa.py --port COM5 --probe --traces 10000 --every 100
+venv\Scripts\python cpa.py --port COM5 --probe --low-pass --traces 10000 --every 100
 ```
 
 `--every 100` runs the attack every 100 traces in place of 50: each attack takes all the traces so
@@ -1830,7 +1887,8 @@ far, so fewer attacks save time, and the run prints half the lines. If the key h
 at 10,000 traces, cpa.py stops and says so. We have not timed a run that goes to 10,000 traces.
 Near the end it needs about 2 GB of memory: each trace is 17,500 samples of 4 bytes, so 10,000 of
 them take 0.7 GB, and cpa.py holds three copies of them during each attack. A real run on our first
-board, with no LED:
+board, with no LED and without `--low-pass` (with it, the output has the same kinds of lines, and
+none of them names the option):
 
 ```
 scope: Siglent Technologies SDS1202X-E over USB (USB0::62701::60986::<serial number>::0::INSTR)
@@ -1895,6 +1953,22 @@ guesses peak at |r| 0.105 to 0.365, there at 0.400 to 0.908: the same leak under
 correlates less, and the weaker the correlation, the more traces it takes for the right guess to
 stand clear of the 255 wrong ones. Byte 9, the tenth pair, was the last to come right: at 3,000
 traces its right guess peaks at 0.105, and its best wrong one at 0.097.
+
+We have not run cpa.py with `--low-pass` on the first board either. The run above was made with
+`--save FILE` too. Its saved traces, put through the low-pass filter afterwards with another script
+of ours (cpa.py's `--load` refuses `--low-pass`), gave the key from a median of 325 traces over 10
+random orders, against 2,600 without the low-pass filter, counted as "How many captures" does.
+
+On our Notduino of the lessons, set up as for the four spa.py runs of "The SPA through the probe",
+we ran cpa.py four times with `--traces 3000 --every 3000`, so that each run took all 3,000 traces
+before its one attack. Over 20 random orders of each run's traces, the key needed these medians:
+
+| Run | `--low-pass` | Traces | Put through the low-pass filter afterwards |
+|---|---|---|---|
+| 1 | no | 2,250 | 550 |
+| 2 | yes | 550 | |
+| 3 | yes | 350 | |
+| 4 | no | 1,325 | 375 |
 
 ### A second board, with only C1 on its supply
 
@@ -2142,6 +2216,13 @@ On the second board, the LED off, that morning:
 | Coax cable, 1X, `--coax` | 1.3 mV, later 1.8 mV | 0.6 mV, later 1.5 mV | M = 1: 37 s to 38 s, 9.7 to 36.9 sigma |
 | Probe at 1X | 1.2 mV to 1.9 mV, on a signal of 14 mV to 20 mV | 0.7 mV to 0.8 mV | not found in 71 minutes |
 
+At 8 MHz, through the coax cable, `--low-pass` ("The filter") saved no captures, so leave it off
+there. On our Notduino of the lessons, not the second board, with a 10 Ω shunt, spa.py took 259
+captures in each of four runs, two with the option and two without, though its characters stood
+out more with it, at 22.4 to 53.2 sigma against 9.6 to 16.3. cpa.py's two runs without the option
+needed medians of 200 traces, and 250 once put through the low-pass filter afterwards. We have not
+run spa.py or cpa.py with `--low-pass` and the ground spring.
+
 ### Parts that are not ideal
 
 For this part you need change nothing: both attacks worked with the parts we had. Some capacitors
@@ -2300,12 +2381,26 @@ between 60 and 72 in every row. spa.py adds up the difference at every frequency
 records, and the oscilloscope's 20 MHz limit only weakens what is above it, so a bigger signal
 stands higher above that fixed part of the noise: that is what the 51 Ω shunt bought. Cut off above 20 MHz in software,
 on the saved captures, the same captures gave the 10 Ω shunt 28 to 54 sigma at 8 MHz, and the 51 Ω
-shunt 26 to 38. spa.py does not cut there, so a bigger shunt makes up for a cut that spa.py lacks.
+shunt 26 to 38. `--low-pass` makes a cut like that, from about 10 MHz ("The filter"). Put through
+it, the same captures gave each character at least 27 sigma with the 10 Ω shunt and 24 with the
+51 Ω one at 8 MHz, and 32 and 21 at 16 MHz. So through the cable, with `--low-pass`, the 10 Ω shunt
+did at least as well as the 51 Ω one: there the bigger shunt helped spa.py only without it.
 
 Below 20 MHz the CPA's right guesses had the same correlation with both shunts, band by band. Over
 the whole capture the 51 Ω shunt's was lower, 0.59 against 0.64 at 8 MHz and 0.71 against 0.74 at
 16 MHz. We think the bigger shunt makes the slow part, where the leak correlates least, a bigger
 share of each capture.
+
+For cpa.py, the same captures put through the low-pass filter of `--low-pass` afterwards needed as
+many traces or more at 8 MHz, and as many or fewer at 16 MHz, counted as the first table counts
+them:
+
+| | 10 Ω | 22 Ω | 51 Ω |
+|---|---|---|---|
+| 8 MHz, without the low-pass filter | 250 | 200 | 325 |
+| 8 MHz, with it, afterwards | 250 | 325 | 350 |
+| 16 MHz, without the low-pass filter | 100 | 150 | 150 |
+| 16 MHz, with it, afterwards | 100 | 100 | 150 |
 
 ### The probe's ground lead at 16 MHz
 
@@ -2340,7 +2435,14 @@ bottom; its probe has its tip on T.VCC.
 
 At 16 MHz, with a probe on channel 1 and its long clip by the RST button, spa.py needed M up to 32
 and 20 minutes with the 10 Ω shunt, and M up to 8 or 16 and 4 to 9 minutes with the 22 Ω shunt,
-against M = 1 through the coax cable.
+against M = 1 through the coax cable. At 16 MHz the low-pass filter of `--low-pass` keeps only 2 %
+of what repeats once a tick. Yet put through it afterwards, the averages that the 20-minute run
+kept with `--save` gave each character at least 65.3 sigma, against 6.5 to 18.6 as the run
+printed, at the same M. The two runs with the 22 Ω shunt, put through it the same way, gave at least
+7.1 and 12.1 sigma, against 7.4 and 7.7 at their lowest as they ran. We think spa.py still sees
+the check in how the chip's current changes over many ticks, which is slower than the ticks. We
+have not run spa.py with `--low-pass` at 16 MHz, but these numbers make it worth a try there with a
+probe.
 
 ### The pickup with no amplifier
 
@@ -2425,7 +2527,7 @@ around 38 kHz [31]. In our live runs at these settings, the pilot stood 59 dB to
 rest of 17 kHz to 21 kHz over each 2.8 s piece, about 1,000 times in voltage: the program read
 the station right. The other lines and humps of the upper plot are the rest of what the probe picks
 up, folded down too. This is the radio that the 20 MHz limit weakens in spa.py's and cpa.py's
-captures.
+captures; `--low-pass` takes almost all of it out of the traces they use ("The filter").
 
 [docs/audio/parasite_radio.wav](docs/audio/parasite_radio.wav) is the sound of the capture in
 the figure: 2.8 s of the station, Rock FM, as parasite_radio.py plays it with `--station 87.8`.

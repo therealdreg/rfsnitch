@@ -25,8 +25,8 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-"""What spa.py and cpa.py share on the command line: the scope's options, the --save file,
-Ctrl+C and the one-line error messages.
+"""What spa.py and cpa.py share on the command line: the scope's options, --low-pass, the --save
+file, Ctrl+C and the one-line error messages.
 """
 import contextlib
 import math
@@ -37,6 +37,7 @@ from dataclasses import replace
 import numpy as np
 
 from .errors import CaptureError
+from .traces import LOW_PASS_HZ
 
 TRIGGER_HINT = ('is the wire from the target\'s trigger pin, PC0 (A0 on an Arduino), on the '
                 'scope\'s EXT input, and the trigger level right?')
@@ -82,6 +83,13 @@ def add_scope_options(p, settings):
                         f"{COAX_SETTINGS['volts_per_div']:g} with --coax)")
     p.add_argument('--trigger-level', type=float, metavar='VOLTS',
                    help=f'the trigger level on the EXT input (default {settings.trigger_level})')
+
+
+def add_low_pass_option(p, refused=('--raw',)):
+    """--low-pass, which a command refuses with each option of refused, as its help says."""
+    p.add_argument('--low-pass', action='store_true',
+                   help=f'also weaken what is faster than {LOW_PASS_HZ / 1e6:g} MHz, such as the '
+                        f'radio stations a probe picks up; not with {" or ".join(refused)}')
 
 
 def defaults(p, a, settings):

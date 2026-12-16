@@ -29,16 +29,20 @@
 
 align() lines a capture up with the first capture of the run, on the 2 us after the trigger
 where the chip runs the same instructions every time, and high_pass() weakens what is slower than
-0.5 MHz and takes away almost all of what is slower than 0.3 MHz. They need no scope or target, so
-they work on saved traces too.
-Aligner keeps the first capture of a run and lines up the others with it: the SPA and the CPA
-are Aligners.
+0.5 MHz and takes away almost all of what is slower than 0.3 MHz. With --low-pass, low_pass()
+also weakens what is faster than 10 MHz and takes away almost all of what is faster than 17 MHz,
+such as the radio stations a probe picks up. They need no scope or target, so they work on saved
+traces too; high_pass() and low_pass() hold about 1.4 MB a trace of 17,500 points while they run,
+so give them a long run a few hundred traces at a time.
+Aligner keeps the first capture of a run and lines up the others with it, and its clean()
+filters one capture, or the SPA's mean of captures: the SPA and the CPA are Aligners.
 """
 import numpy as np
 
 from .errors import CaptureError
 
 HIGH_PASS_HZ = 0.5e6
+LOW_PASS_HZ = 10e6
 TICK = 125e-9               # seconds: one clock tick of an 8 MHz chip
 # seconds after the trigger: the trigger pulse, where the chip runs the same instructions every
 # time
@@ -54,6 +58,17 @@ def high_pass(traces, sample_rate, corner=HIGH_PASS_HZ):
     x = np.concatenate([t[:, ::-1], t, t[:, ::-1]], axis=1)
     f = np.fft.rfftfreq(3 * n, 1 / sample_rate)
     gain = 1 / (1 + (corner / np.maximum(f, 1.0)) ** 8)
+    return np.fft.irfft(np.fft.rfft(x, axis=1) * gain, n=3 * n, axis=1)[:, n:2 * n]
+
+
+def low_pass(traces, sample_rate, corner=LOW_PASS_HZ):
+    """The traces through a zero phase low-pass of gain 1 / (1 + (f / corner)^8), each trace
+    mirrored at both ends first, as in high_pass()."""
+    t = np.atleast_2d(np.asarray(traces, float))
+    n = t.shape[1]
+    x = np.concatenate([t[:, ::-1], t, t[:, ::-1]], axis=1)
+    f = np.fft.rfftfreq(3 * n, 1 / sample_rate)
+    gain = 1 / (1 + (f / corner) ** 8)
     return np.fft.irfft(np.fft.rfft(x, axis=1) * gain, n=3 * n, axis=1)[:, n:2 * n]
 
 
@@ -94,8 +109,9 @@ class Aligner:
     """The captures of a run, each lined up with the first one unless raw, and how far each one
     moved."""
 
-    def __init__(self, raw=False):
+    def __init__(self, raw=False, low_pass=False):
         self.raw = raw
+        self.low_passed = low_pass and not raw
         self.lags = []              # samples each capture after the first moved
         self.template = None        # the first capture, volts
         self.points = self.sample_interval = self.trigger_index = self.window = None
@@ -119,6 +135,15 @@ class Aligner:
             else:
                 volts, lag = align(volts, self.template, *self.window)
         return volts, lag
+
+    def clean(self, volts):
+        """One trace's volts high-passed, and low-passed too with low_passed; as they are when
+        raw."""
+        if self.raw:
+            return volts
+        rate = 1.0 / self.sample_interval
+        volts = high_pass(volts, rate)[0]
+        return low_pass(volts, rate)[0] if self.low_passed else volts
 
     def keep(self, lag):
         """Count the lag of a capture the run keeps."""

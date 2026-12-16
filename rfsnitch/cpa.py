@@ -36,9 +36,9 @@ takes the Pearson correlation of the prediction with the traces, sample by sampl
 guess predicts what the chip handled, so its correlation is the largest, at a time the chip
 handles that byte. A transformer connected the other way round turns the correlation negative,
 so the largest |correlation| wins. Each capture is lined up with the first capture of the run
-and high-passed, with the same functions as spa.py. Every 50 traces the attack runs on all the
-traces so far, and the run stops as soon as the key found encrypts the first plaintext to the
-ciphertext the chip answered.
+and high-passed, and low-passed too with --low-pass, with the same functions as spa.py. Every 50
+traces the attack runs on all the traces so far, and the run stops as soon as the key found
+encrypts the first plaintext to the ciphertext the chip answered.
 
 The functions before Cpa need no scope or target, so they work on saved traces too.
 """
@@ -55,12 +55,12 @@ import numpy as np
 
 from .aes import HW, SBOX, encrypt
 from .autooffset import capture_traces, probe, say
-from .cli import (SCOPE_OPTIONS, CtrlC, add_scope_options, check_save, defaults, failed,
-                  scope_spec, write_npz)
+from .cli import (SCOPE_OPTIONS, CtrlC, add_low_pass_option, add_scope_options, check_save,
+                  defaults, failed, scope_spec, write_npz)
 from .errors import RfsnitchError, Stopped
 from .scopes import Settings, open_scope
 from .targets import AesTarget
-from .traces import Aligner, high_pass
+from .traces import Aligner
 
 TRACES = 1000
 EVERY = 50
@@ -158,8 +158,9 @@ def load(path):
 class Cpa(Aligner):
     """Traces of the target encrypting random plaintexts."""
 
-    def __init__(self, scope, target, raw=False, timeout=2.0, note=say, stopping=None):
-        super().__init__(raw)
+    def __init__(self, scope, target, raw=False, timeout=2.0, note=say, stopping=None,
+                 low_pass=False):
+        super().__init__(raw, low_pass)
         self.scope, self.target, self.timeout, self.note = scope, target, timeout, note
         self.stopping = stopping    # asked between captures: True stops the run
         self.traces, self.plaintexts, self.ciphertexts = [], [], []
@@ -194,10 +195,10 @@ class Cpa(Aligner):
                       'larger volts per division leaves room')
 
     def volts(self, trace):
-        """The capture in volts, lined up with the first capture of the run and high-passed
+        """The capture in volts, lined up with the first capture of the run and through clean()
         unless raw, and the samples it moved, as line_up() gives them."""
         volts, lag = self.line_up(trace)
-        return (volts if self.raw else high_pass(volts, 1.0 / self.sample_interval)[0]), lag
+        return self.clean(volts), lag
 
     def arrays(self):
         """The traces (volts, a row each), plaintexts and ciphertexts (16 bytes a row) so far."""
@@ -214,14 +215,14 @@ def save(path, cpa, settings):
     """The traces so far, for --load or for plotting. The file holds traces (volts, float32, a
     row each), plaintexts and ciphertexts (16 bytes a row), times (the seconds from the trigger
     to each sample), sample_rate (samples per second), trigger_index, aligned and high_passed
-    (False with --raw), lags (the samples each capture after the first moved to line up with
-    it) and the scope's settings, one entry each: channel, volts_per_div, offset and the others
-    of Settings."""
+    (False with --raw), low_passed (True with --low-pass), lags (the samples each capture after
+    the first moved to line up with it) and the scope's settings, one entry each: channel,
+    volts_per_div, offset and the others of Settings."""
     traces, plaintexts, ciphertexts = cpa.arrays()
     write_npz(path, traces=traces, plaintexts=plaintexts, ciphertexts=ciphertexts,
               times=cpa.times(), sample_rate=float(round(1.0 / cpa.sample_interval)),
               trigger_index=cpa.trigger_index, aligned=not cpa.raw, high_passed=not cpa.raw,
-              lags=np.array(cpa.lags, float), **asdict(settings))
+              low_passed=cpa.low_passed, lags=np.array(cpa.lags, float), **asdict(settings))
 
 
 def main(argv=None):
@@ -243,6 +244,7 @@ def main(argv=None):
     p.add_argument('--raw', action='store_true',
                    help='keep the captures as they come, with no alignment and no 0.5 MHz '
                         'high-pass')
+    add_low_pass_option(p, ('--raw', '--load'))
     add_scope_options(p, SETTINGS)
     p.add_argument('--save', metavar='FILE',
                    help='write the traces, their plaintexts and their ciphertexts to this .npz '
@@ -256,10 +258,13 @@ def main(argv=None):
     if a.load is not None:
         given = [f'--{name.replace("_", "-")}' for name in SCOPE_OPTIONS
                  if getattr(a, name) is not None]
-        given += [option for option, on in (('--raw', a.raw), ('--save', a.save)) if on]
+        given += [option for option, on in (('--raw', a.raw), ('--low-pass', a.low_pass),
+                                             ('--save', a.save)) if on]
         if given:
             p.error(f'{", ".join(given)}: not with --load')
     else:
+        if a.raw and a.low_pass:
+            p.error('--raw and --low-pass: one or the other')
         first = defaults(p, a, SETTINGS)
         if a.save:
             check_save(p, a)
@@ -287,7 +292,7 @@ def main(argv=None):
             else:
                 settings = replace(first, offset=a.offset)
             scope.configure(settings)
-            cpa = Cpa(scope, target, a.raw, stopping=ctrl_c.stopping)
+            cpa = Cpa(scope, target, a.raw, stopping=ctrl_c.stopping, low_pass=a.low_pass)
             total = a.traces
 
             def get(n):

@@ -32,11 +32,11 @@ first wrong one, so each right character keeps the chip working a little longer 
 parts from the others later. For each position the attack sends a reference attempt with '~'
 there, a character that is never in the password, then the 36 candidates a-z and 0-9, each M
 times. Each capture is lined up with the first capture of the run, on the trigger pulse, and
-the M captures of each attempt are averaged and high-passed. A candidate's score adds up how far
-its mean trace is from the reference's over 8 us: from the trigger on at the first position, and
-at the next ones from where the previous position's character left its reference. The best
-score is taken when it stands out by more than 5 standard deviations of the other 35; when none
-does, M doubles. It ends when the target answers OK.
+the M captures of each attempt are averaged and high-passed, and low-passed too with --low-pass.
+A candidate's score adds up how far its mean trace is from the reference's over 8 us: from the
+trigger on at the first position, and at the next ones from where the previous position's
+character left its reference. The best score is taken when it stands out by more than 5 standard
+deviations of the other 35; when none does, M doubles. It ends when the target answers OK.
 
 The functions before Spa need no scope or target, so they work on saved traces too.
 """
@@ -50,12 +50,13 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from .autooffset import capture_traces, probe, say
-from .cli import CtrlC, add_scope_options, check_save, defaults, failed, scope_spec, write_npz
+from .cli import (CtrlC, add_low_pass_option, add_scope_options, check_save, defaults, failed,
+                  scope_spec, write_npz)
 from .errors import CaptureError, RfsnitchError, Stopped
 from .scopes import Settings, open_scope
 from .targets import PasswordTarget
 from .targets.password import MAX_LENGTH
-from .traces import Aligner, high_pass, tick_width
+from .traces import Aligner, tick_width
 
 ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789'
 REFERENCE = '~'
@@ -111,8 +112,8 @@ class Position:
 
 class Spa(Aligner):
     def __init__(self, scope, target, averages=1, raw=False, timeout=2.0, note=say,
-                 stopping=None):
-        super().__init__(raw)
+                 stopping=None, low_pass=False):
+        super().__init__(raw, low_pass)
         self.scope, self.target = scope, target
         self.averages, self.timeout, self.note = averages, timeout, note
         self.stopping = stopping    # asked between captures: True stops the run
@@ -120,9 +121,9 @@ class Spa(Aligner):
 
     def mean_trace(self, text, m, settled=True):
         """The mean of m captures of the attempt `text`, and the target's answer. Unless raw,
-        each capture is lined up with the first capture of the run, and the mean is high-passed.
-        Unless `settled`, one capture is thrown away first. A capture after which the target sent
-        more than its answer, or that does not line up, is done again."""
+        each capture is lined up with the first capture of the run, and the mean goes through
+        clean(). Unless `settled`, one capture is thrown away first. A capture after which the
+        target sent more than its answer, or that does not line up, is done again."""
         answers, total, clipped = [], 0.0, 0
         lo, hi = self.scope.code_range()
 
@@ -143,10 +144,7 @@ class Spa(Aligner):
         if clipped:
             self.note(f'warning: {clipped} samples clipped with {text!r}: a larger volts per '
                       'division leaves room')
-        mean = total / m
-        if not self.raw:
-            mean = high_pass(mean, 1.0 / self.sample_interval)[0]
-        return mean, answers[-1]
+        return self.clean(total / m), answers[-1]
 
     def run(self, on_position=None):
         """Find the password. Returns it and its Positions; on_position(positions), when given,
@@ -202,15 +200,16 @@ class Spa(Aligner):
 def save(path, spa, positions, settings):
     """Each position's mean traces and results, for plotting. The file holds password,
     alphabet, sample_rate (samples per second), trigger_index, volts_per_div, offset (volts),
-    coupling and probe (the probe factor), aligned and high_passed (False with --raw), lags (the
-    samples each capture after the first moved to line up with it) and, one entry per position,
-    chosen, z, averages, start, departs (-1 where not found), reference (the reference attempt's
-    mean trace, volts) and candidates (the 36 mean traces in alphabet's order, volts)."""
+    coupling and probe (the probe factor), aligned and high_passed (False with --raw),
+    low_passed (True with --low-pass), lags (the samples each capture after the first moved to
+    line up with it) and, one entry per position, chosen, z, averages, start, departs (-1 where
+    not found), reference (the reference attempt's mean trace, volts) and candidates (the 36 mean
+    traces in alphabet's order, volts)."""
     write_npz(path, password=''.join(p.chosen for p in positions), alphabet=ALPHABET,
               sample_rate=float(round(1.0 / spa.sample_interval)),
               trigger_index=spa.trigger_index, volts_per_div=settings.volts_per_div,
               offset=settings.offset, coupling=settings.coupling, probe=settings.probe,
-              aligned=not spa.raw, high_passed=not spa.raw,
+              aligned=not spa.raw, high_passed=not spa.raw, low_passed=spa.low_passed,
               lags=np.array(spa.lags, float),
               chosen=np.array([p.chosen for p in positions]),
               z=np.array([p.z for p in positions]),
@@ -232,12 +231,15 @@ def main(argv=None):
     p.add_argument('--raw', action='store_true',
                    help='average the captures as they come, with no alignment and no 0.5 MHz '
                         'high-pass')
+    add_low_pass_option(p)
     add_scope_options(p, SETTINGS)
     p.add_argument('--save', metavar='FILE',
                    help='write the mean traces of each position to this .npz file, a new one')
     a = p.parse_args(argv)
     if not 1 <= a.averages <= MAX_AVERAGES:
         p.error(f'--averages: 1 to {MAX_AVERAGES}')
+    if a.raw and a.low_pass:
+        p.error('--raw and --low-pass: one or the other')
     first = defaults(p, a, SETTINGS)
     if a.save:
         check_save(p, a)
@@ -256,7 +258,8 @@ def main(argv=None):
         else:
             settings = replace(first, offset=a.offset)
         scope.configure(settings)
-        spa = Spa(scope, target, a.averages, a.raw, stopping=ctrl_c.stopping)
+        spa = Spa(scope, target, a.averages, a.raw, stopping=ctrl_c.stopping,
+                  low_pass=a.low_pass)
 
         def on_position(positions):
             if a.save:
