@@ -339,7 +339,8 @@ shunt nearly still ("The board").
 A differential probe does the subtraction in the probe. It has two tips, neither of them a ground
 clip, and an amplifier that sends their difference to one channel [33], as long as both tips stay
 within the voltages its manual allows [35]. It ignores what is common to both ends of the shunt far
-better than two probes and Math, over a wider range of frequencies [33], [35].
+better than two probes and Math, over a wider range of frequencies [33], [35]. "A differential
+probe: NewAE's CW501" puts one on two of our boards, next to a 10X probe and next to the pickup.
 
 Our pickup puts no ground on the shunt either, so it makes no short. The transformer's primary sits
 across the shunt and touches no ground, no wire joins it to the secondary, and one end of the
@@ -393,8 +394,8 @@ captures, and the first sections show how we get them.
   output into channel 1, through the small black block (a 50 Ω terminator), and the trigger probe
   into EXT. A USB cable at the back goes to the PC, which sets up the oscilloscope and reads every
   capture. Its screen shows the trigger menu: it starts a capture when the signal at EXT rises
-  (Source EXT, Slope Rising). spa.py and cpa.py set channel 1, the time scale and the trigger
-  themselves, and turn channel 2 off.
+  (Source EXT, Slope Rising). spa.py and cpa.py set channel 1 (or the channel that `--channel`
+  names), the time scale and the trigger themselves, and turn the other channel off.
 - The purple board is the target, a Notduino [1]. Its long black chip is an ATmega328P [5], with an
   8 MHz crystal next to it, the part that sets the speed of the chip's clock. It runs at 3.3 V and
   holds the password.
@@ -1252,11 +1253,11 @@ Byte 1 leaks least: with all 1,000 captures, its right guess reaches 0.33, and t
 
 ### How many captures
 
-In our runs, with cpa.py's alignment and filter, the whole key took from 100 to 850 captures, a few
-hundred most of the time, depending on luck and on the noise. After every 50 new captures, cpa.py
-runs the attack on all the captures so far. It stops as soon as the key it found encrypts the first
-plaintext to the ciphertext the chip answered: if that works, the key is right, and nobody had to
-know it in advance.
+In this lesson's runs, with cpa.py's alignment and filter, the whole key took from 100 to 850
+captures, a few hundred most of the time, depending on luck and on the noise. After every 50 new
+captures, cpa.py runs the attack on all the captures so far. It stops as soon as the key it found
+encrypts the first plaintext to the ciphertext the chip answered: if that works, the key is right,
+and nobody had to know it in advance.
 
 ![How many captures it takes](docs/img/cpa_6_how_many.png)
 
@@ -2603,9 +2604,350 @@ At 5 V and 16 MHz the CPA needed about half the captures it needed at 3.3 V and 
 row. Both the supply and the clock changed, so we cannot tell which of the two made the difference.
 With the LED off, the pickup needed no fewer captures than the cable: the transformer helps against
 noise that moves the whole supply, such as the LED's ("The transformer"). On this bench, with the
-LED off, the pickup alone at 0.02 V a division did about as well as with the amplifier; we have not
-tried it with the LED. The lessons' run through the amplifier with no attenuator, on another night,
-reached 21.0 to 33.7 sigma ("Run the SPA yourself"); we have not compared the two on one night.
+LED off, the pickup alone at 0.02 V a division did about as well as with the amplifier. With the LED
+blinking we tried it only at 8 MHz, in "A differential probe: NewAE's CW501", where the CPA through
+it needed a median of 375 captures against 275 with the amplifier. The lessons' run through the
+amplifier with no attenuator, on another night, reached 21.0 to 33.7 sigma ("Run the SPA yourself").
+On one afternoon at 8 MHz, in that part, the SPA with the LED off gave the pickup alone 30.8 to 43.0
+sigma, about three times the 9.1 to 16.7 that the table above got five days before, and the pickup
+and its amplifier 11.0 to 19.4, one run each.
+
+## A differential probe: NewAE's CW501
+
+NewAE's CW501 is a differential probe ("A differential probe, and the pickup") made for shunts like
+ours [35], [36]. Its two input pins plug onto JP2's pins 1 and 2, the two ends of R1, and from about
+20 kHz up it sends ten times the voltage between them to the oscilloscope [35], [36]. We tried it on
+two of our boards at 3.3 V and 8 MHz, with the LED of "Noise on purpose: the LED" off and blinking:
+next to the 10X probe on the second board of "With only an oscilloscope" (R1 51 Ω, only C1 on its
+supply), and next to the pickup on our Notduino of the lessons. On the second board the CPA through
+the CW501 needed about a third of the captures that the 10X probe needed without the low-pass filter
+of "The filter". With that filter the two came close with the LED off, 250 captures against 300, and
+the CW501 still needed fewer with the LED blinking, 250 against 400. The LED did not make the CW501
+need more. On the board of the lessons, the CW501 and the pickup with its amplifier needed about the
+same number. The LED still reaches the CW501, as a square wave, a signal that jumps between two
+levels. That is real current through R1: while the supply climbs, the chip's own charge takes extra
+current through the shunt, and while it falls, less. No probe across R1 can take that current out.
+
+### The CW501 and its supply
+
+![NewAE's CW501 and its CW503 supply](docs/img/diff_cw501_supply.jpg)
+
+The small blue board is the CW501, here not yet on a target, and the red box is its supply, NewAE's
+CW503. A flat cable with six wires joins them, in any of the CW503's 6-pin sockets, which share one
+pinout [37]. The CW503 gives the CW501 +7.8 V and -7.8 V, and takes its own power from a micro-USB
+cable or from the 5 V adapter that comes with it. Its three Power Good LEDs, for its +7.8 V, -7.8 V
+and +3.3 V outputs, stay lit while those outputs are up [37]. The CW501's amplifier, an AD8129 [36],
+[38], needs its supply at least 2 V above and below the voltage on the shunt [35], and +7.8 V and
+-7.8 V leave plenty of room around our 3.3 V. Off the board, the CW501's red PWR LED and one of its
+two green LEDs are lit; "Set its null" below puts the green one out. The silver part on its SMA
+connector is an SMA saver: an adapter that stays on the connector, so that it wears out instead of
+the CW501's own connector as cables go on and off.
+
+**Power the CW503 before the board, and turn the board off before the CW503.** The AD8129 allows any
+input from 0.3 V below its negative supply to 0.3 V above its positive one, and past those limits
+its data sheet warns of permanent damage [38]. With the CW503 off, the CW501's supplies are not
+powered and sit near 0 V, and the 3.3 V on JP2 is far outside that. So plug the CW503 in first and
+wait for its Power Good LEDs, then plug the serial adapter into the PC, which powers the board. To
+stop, unplug the serial adapter first, then the CW503.
+
+The CW501's output leaves through a 49.9 Ω resistor to its SMA connector (R5 on the CW501's
+schematic [36], not the board's R5). Into the oscilloscope's 1 MΩ, above about 20 kHz, the CW501
+gives its full ten times. A 50 Ω terminator would share the voltage with that 49.9 Ω, half each, and
+the oscilloscope would get only half: take the CW501's coax to channel 1 with no terminator. Channel
+1 stays at 1X: the CW501 makes the shunt's voltage ten times bigger, where a 10X probe makes it ten
+times smaller, and spa.py and cpa.py set channel 1 to 1X themselves. Once the coax is on, the metal
+of the SMA connector and of the SMA saver is the oscilloscope's ground ("Every ground clip is the
+same wire"): keep them off the board, as with the pickup's SMA connector ("Our pickup").
+
+On JP2's pins 1 and 2 a jumper would short R1 ("Build the board"); the CW501 does not, since its
+amplifier's inputs draw at most 2 µA as long as R1 carries less than about 0.5 V [38]. The CW501 has
+a common-mode reference point, a pin that can join its ground to the board's [35]; the CW503's
+converters keep the probe's ground apart from its own USB [37]. We left that pin unconnected: on our
+bench the coax ties the CW501's ground to the oscilloscope's, and the trigger probe's ground clip
+ties the board's GND to the oscilloscope's too.
+
+![The CW501 on JP2 of the second board, drawn](docs/img/setup_diff.png)
+
+### Set it up
+
+1. With the serial adapter and the CW503 unplugged, clear JP2's pins 1 and 2. If your pickup is
+   wired to them, take its wires off; on our board of the lessons we took the pickup out and put the
+   plug-in 10 Ω shunt of "Plug-in shunts" in R1's place. Take every jumper off JP2. If the amplifier
+   is on channel 1, unplug its USB-C before you take its coax off ("Wire it"), and take the 50 Ω
+   terminator off channel 1.
+2. Plug the CW501 onto JP2's pins 1 and 2, the row next to R1 (the photo of JP2's rows is in "Noise
+   on purpose: the LED"). We put its + input on pin 2, on T.VCC's side; the other way round only
+   turns the trace over.
+3. Take its coax to channel 1, with no terminator, and its flat cable to the CW503.
+4. Leave the trigger probe as in the lessons: its tip on T.TRIG, its ground clip on GND, its plug in
+   EXT.
+5. Plug in the CW503, wait for its Power Good LEDs, then plug in the serial adapter.
+6. Set the null, as the next part says.
+
+The 10X probe of the drawing, on T.VCC and channel 2, is there only to compare: the attacks through
+the CW501 need only its coax on channel 1 and the trigger probe.
+
+### Set its null
+
+The chip takes a steady current, so R1 always carries a steady voltage. The CW501 cancels it with a
+trimmer, a small adjustable resistor turned with a screwdriver, so that its output rests halfway
+between its supplies and does not stick at the end of its range [35]. Setting the null means turning
+that trimmer. Two green LEDs beside it show which way to turn it, and with both out the null is set
+[35]:
+
+1. Set it with everything as you will measure and the board running its firmware: NewAE asks for the
+   target powered and clocked [35]. On our bench a 50 Ω terminator was still on channel 1 the first
+   time, and taking it off lit a green LED again; the photos below are of that first null.
+2. Turn the trimmer's screw until the lit green LED goes out; NewAE's page shows which way in a
+   photo [35]. The trimmer is a multi-turn one [35], so it can take several turns before anything
+   changes. If the other green LED lights up, you went past it: turn back a little. Touch only the
+   screw with the screwdriver.
+3. Before each run, with the chip waiting for the PC, check that both green LEDs are out, and set
+   the null again if one is lit. One that blinks while the chip encrypts did no harm here: one
+   blinked during our first CPA run through the CW501, and the runs after it, with the same null,
+   found the key.
+
+<p align="center">
+  <img src="docs/img/diff_null_green.jpg" height="340" alt="The CW501 on JP2 with a green LED lit">
+  <img src="docs/img/diff_null_trim.jpg" height="340" alt="Turning the trimmer">
+  <img src="docs/img/diff_null_done.jpg" height="340" alt="Both green LEDs out">
+</p>
+
+The CW501 standing on JP2 of our second board, behind JP8 and JP9, whose labels and free pins show
+in front of it: a green LED lit, then its trimmer turned with a small screwdriver, then both green
+LEDs out, with the red PWR LED still on. Its SMA connector, with the SMA saver, points up, and its
+flat cable runs down to the CW503.
+
+After the null, the CW501's output averaged -0.52 V on the second board, and +0.84 V, then +0.20 V
+after a second null, on the board of the lessons, where NewAE expects about 0 V [35]. spa.py and
+cpa.py center the trace themselves, so in our runs that did not matter. Their first try can reach
+the edge of the window, as the "samples at the lowest code" of the first line below say, and then
+they move the offset and try again. This is spa.py through the CW501 on the second board, with the
+LED off:
+
+```
+auto offset, probe at +0 V: -1.000 to -0.288 V (-1.000 to -0.296 V at 0.05 and 99.95 %), the larger peaks negative, 1.7 times the others, 2120 samples at the lowest code
+auto offset, probe at +1.08 V: -1.544 to -0.288 V (-1.360 to -0.296 V at 0.05 and 99.95 %), the larger peaks negative, 3.0 times the others
+auto offset: +0.84 V, the window -1.840 to +0.152 V
+position 0: 'd' at 29.1 sigma, M = 1, 5 s
+position 1: 'r' at 39.1 sigma, M = 1, 5 s
+position 2: '3' at 34.0 sigma, M = 1, 5 s
+position 3: 'g' at 35.4 sigma, M = 1, 5 s
+position 4: 'c' at 48.1 sigma, M = 1, 5 s
+position 5: 'l' at 37.8 sigma, M = 1, 5 s
+position 6: '4' at 49.6 sigma, M = 1, 5 s
+password: dr3gcl4
+259 captures in 33 s
+alignment: the captures moved up to 2.10 ns, with a standard deviation of 0.65 ns
+```
+
+If it does not work through the CW501, check that channel 1 has no terminator, that the CW503's
+Power Good LEDs are lit and its flat cable is in, that the CW501 sits on JP2's pins 1 and 2, and
+that both green LEDs are out with the chip waiting. Apart from a run cut short when the
+oscilloscope's USB connection dropped, our only failed runs through it came after a break of two and
+a half hours: with everything plugged in again and the null set again, the same runs found the
+password.
+
+### The LED's mountains through the CW501
+
+On the second board, the CW501 went on JP2 as in the drawing above, and the 10X probe of "The
+probes" on T.VCC, on channel 2, so that the oscilloscope showed both at once:
+
+<p align="center">
+  <img src="docs/img/diff_bench.jpg" height="300" alt="The bench with the LED off">
+  <img src="docs/img/diff_bench_led_on.jpg" height="300" alt="The bench with the LED blinking">
+</p>
+
+The bench with the LED off, left, and blinking, right. On the screen, T.VCC is the upper trace and
+the CW501's output the lower one. The CW501 stands on JP2, its coax goes to channel 1 and its flat
+cable to the CW503, out of the picture; the 10X probe on T.VCC goes to channel 2, and the Bus Pirate
+6 that blinks the LED is on the left.
+
+For the two screens below the oscilloscope triggered on T.VCC, on channel 2, as it fell through
+3.06 V with the LED off and through 2.92 V with it blinking; the attacks trigger on EXT, as in the
+lessons. Channel 1 was at DC, 1X, 0.2 V a division and an offset of +0.12 V, channel 2 at DC, 10X,
+0.1 V a division and an offset of -2.75 V, the time base at 5 µs a division, with the 20 MHz limit
+on both. The f in the top right corner is the oscilloscope's frequency counter, which reads the
+trigger channel [32]; here it does not show the LED's 100 kHz, and we did not use it. With the LED
+off, both traces are flat: T.VCC near the top, and the CW501's output a band, the chip's own fast
+work:
+
+![The LED off: both channels flat](docs/img/diff_screen_led_off.png)
+
+With the LED blinking at 100 kHz, T.VCC shows the mountains, and the CW501's output has none: its
+band steps up and down every 5 µs, with a thin spike every 10 µs, where T.VCC starts to climb.
+
+![The LED blinking: the mountains on channel 2, steps on channel 1](docs/img/diff_screen_led_on.png)
+
+Smoothed over 1 µs, which takes the chip's 8 MHz clock out, T.VCC climbed and fell between 2.81 V
+and 2.97 V, and the CW501's output stepped between -0.45 V and -0.33 V:
+
+![The LED blinking: T.VCC's mountains, and the CW501's square wave](docs/img/diff_1_slope.png)
+
+The steps follow the slope of the mountains: how fast T.VCC climbs or falls. Each mountain climbs
+for about 5 µs and falls for about 5 µs, so its slope stays above zero while it climbs and below
+zero while it falls, close to a square wave. The chip holds charge, like a capacitor between its VCC
+and GND pins ("A bigger shunt: more signal, and more noise"). For T.VCC to climb, that capacitor
+must fill, and the extra charge comes in through R1, on top of the current the chip works on. When
+T.VCC falls, the capacitor gives some of its charge back to the chip, and less comes in through R1.
+The current that fills a capacitor is its size times how fast its voltage climbs, so the faster
+T.VCC moves, the bigger that difference. Over the capture, the CW501's output follows T.VCC's slope
+with a correlation of -0.91. It is negative because the CW501's + input sits on T.VCC's side, pin 2,
+so more current into the chip pulls its output down; the other way round only turns the trace over,
+as with the transformer ("The bench"). The CW501 gives ten times that current times R1's 51 Ω, so
+how far its output moves for each volt per microsecond of slope gives the chip's capacitance:
+2.5 nF, close to the 2.2 nF that "A bigger shunt: more signal, and more noise" found on another
+board. Below about 20 kHz the CW501 gives less than ten times [35]; with that modelled, the same
+capture gives 2.2 nF to 2.3 nF, but fits it less well. That current really flows through R1, so
+every probe across R1 sees it: a differential probe takes out only the common mode, what moves both
+ends of R1 together ("Across the shunt with two probes and Math").
+
+### The attacks on the second board
+
+With the AES firmware of "Run the CPA yourself" on the chip, cpa.py reads the CW501 on channel 1
+with its defaults; with the password firmware, so does spa.py. Leave out `--probe` and `--coax`:
+they are for the 10X probe and for the cable from X1.
+
+```
+venv\Scripts\python cpa.py --port COM5
+venv\Scripts\python spa.py --port COM5
+```
+
+For the 10X probe on channel 2, add `--probe --channel 2`, and `--low-pass`, as "The filter" asks
+for with the 10X probe. `--channel` names the channel they read, and they turn the other channel
+off:
+
+```
+venv\Scripts\python cpa.py --port COM5 --probe --channel 2 --low-pass
+venv\Scripts\python spa.py --port COM5 --probe --channel 2 --low-pass
+```
+
+We ran them in turn on that bench in about an hour, with the LED off and blinking. Each CPA cell is
+the median, over 20 random orders of the same captures (1,000 for the CW501, 2,000 for the 10X
+probe), of how many captures cpa.py needed for the whole key, counted as "How many captures" does;
+the range over the orders is in brackets. One run of the commands above stops as soon as the key
+checks out, so it gives one count, like one of the 20 orders; a new run brings new noise and can
+need more ("How many captures"). Our CPA runs left `--low-pass` out; the rows marked "afterwards"
+put the same captures through its filter, as "A bigger shunt: more signal, and more noise" does:
+
+| CPA on the second board, R1 51 Ω: median captures for the key | LED off | LED at 100 kHz |
+|---|---|---|
+| CW501 on JP2, channel 1 | 275 (200 to 450) | 250 (200 to 450) |
+| CW501, `--low-pass` afterwards | 250 (150 to 550) | 250 (150 to 600) |
+| 10X probe on T.VCC, channel 2 | 750 (600 to 1,000) | 900 (700 to 1,500) |
+| 10X probe, `--low-pass` afterwards | 300 (200 to 400) | 400 (300 to 600) |
+
+With the low-pass filter the 10X probe needed less than half the captures: about as many as the
+CW501 with the LED off, and more with it blinking. The SPA, one run each:
+
+| SPA on the second board, R1 51 Ω | LED off | LED at 100 kHz |
+|---|---|---|
+| CW501 on JP2 | M = 1: 259 captures in 33 s, 29.1 to 49.6 sigma | M = 1: 259 captures in 33 s, 13.7 to 29.3 sigma |
+| 10X probe on T.VCC | M rose from 1 to 32: 7,067 captures in 859 s, about 14 minutes | M rose from 1 to 32: 8,547 captures in 1,039 s, about 17 minutes |
+| 10X probe on T.VCC, `--low-pass` | M rose from 1 to 2: 481 captures in 60 s | M = 1: 259 captures in 33 s, 5.5 to 11.6 sigma |
+
+On another day the same board gave the 10X probe M = 1 ("A second board, with only C1 on its
+supply"). Its counts moved a lot from run to run. The table's runs came after we put the 10X probe
+on again twice. Before that, with the LED off, one run each and no `--low-pass`, the CPA through the
+10X probe needed 4,300 captures with the CW501 on JP2 and 4,100 with the CW501 off the board: the
+CW501 on JP2 made no clear difference to it. After we put it on again, it needed 1,000, and a few
+minutes later, with the same placement, 3,000 captures were not enough. Its long ground lead picks
+up radio, and how much changes with how the lead lies and from hour to hour ("Less noise: a ground
+spring or a coax cable"). The CW501 has no ground lead: its medians, two hours apart, were 250 and
+275 with the LED off, and 250 and 250 with it blinking.
+
+### Next to the pickup, on the board of the lessons
+
+On our Notduino of the lessons the pickup sits in R1's place with its own 10 Ω shunt, and its red
+wire sits on JP2's pin 1 ("Our pickup"). So we measured the pickup first, with and without its
+amplifier, then took it out to make room for the CW501: the plug-in 10 Ω shunt of "Plug-in shunts"
+in R1's place, and the CW501 on JP2's pins 1 and 2. The same board, firmware and LED, within an
+hour. The CPA, medians over 20 orders of 1,000 captures, 2,000 for the pickup without its amplifier:
+
+| CPA on the board of the lessons, 10 Ω: median captures for the key | LED off | LED at 100 kHz |
+|---|---|---|
+| Pickup and amplifier | 275 (100 to 950) | 275 (150 to 450) |
+| CW501 on the plug-in 10 Ω shunt | 275 (100 to 800) | 250 (150 to 350) |
+| Pickup without its amplifier, 0.02 V a division | 225 (150 to 400) | 375 (150 to 1,300) |
+
+The CW501 gave the same medians as on the second board, with R1 of 51 Ω. Without its amplifier, the
+pickup did as well with the LED off, but the LED cost it more captures, up to 1,300 in one order.
+
+The SPA, later that day, one run each; every run found the password at M = 1, with 259 captures in
+33 s:
+
+| SPA on the board of the lessons, 10 Ω: M = 1, sigma | LED off | LED at 100 kHz |
+|---|---|---|
+| CW501 on the plug-in 10 Ω shunt | 36.8 to 59.4 | 5.6 to 10.6 |
+| Pickup and amplifier | 11.0 to 19.4 | 6.4 to 9.9 |
+| Pickup without its amplifier, 0.02 V a division | 30.8 to 43.0 | 6.4 to 12.7 |
+
+With the LED off, the CW501's lowest sigma, 36.8, stood above the highest through the pickup and its
+amplifier, 19.4, and the pickup without its amplifier came much nearer the CW501. With the LED
+blinking, all three came out alike. We have not looked into why the amplifier gave the SPA less
+here; on another night the lessons' run through it reached 21.0 to 33.7 sigma ("Run the SPA
+yourself").
+
+### A tone on the supply, from 0.1 MHz to 30 MHz
+
+To see how much of a moving supply reaches each one, frequency by frequency, we fed a tone, a sine
+wave of one frequency, from a signal generator, a UNI-T UTG962E, into the supply between R5 and R1
+of the board of the lessons. It went in through the lead below, in the LED's hole, with the LED
+taken out: two 51 Ω resistors in series with a 100 nF C0G capacitor. The capacitor keeps the board's
+3.3 V out of the generator, and the resistors limit the current the generator pushes in. One
+frequency at a time, with the generator set to 2 V peak to peak, we measured the tone at T.VCC with
+the 10X probe on channel 2, and across the shunt with the CW501, or the pickup and its amplifier, on
+channel 1, with no bandwidth limit. With the CW501 on JP2, turn the generator's output on only while
+the CW503 is on: the tone reaches JP2 too.
+
+![Our lead for the generator](docs/img/diff_injector.jpg)
+
+Our lead for the generator: two 51 Ω resistors and a 100 nF C0G capacitor, soldered in a row. In
+series, their order does not matter.
+
+![How much of a tone on the supply crosses the shunt](docs/img/diff_2_ripple.png)
+
+The figure divides the tone across the shunt by the tone at T.VCC. Both scales are logarithmic, so
+the model, the dashed line, is straight. The model is that of "A bigger shunt: more signal, and more
+noise": the chip's own charge, 2.2 nF, takes a current through the 10 Ω shunt that grows in step
+with the frequency f, so the tone across the shunt is 2πf × 10 Ω × 2.2 nF times the tone at T.VCC,
+about 0.14 times at 1 MHz. From 0.1 MHz to 2 MHz both stayed between 0.85 and 1.13 times that line:
+the transformer let through about as much of the moving supply as the differential probe, and what
+both saw matches the current that the chip's charge would take, the same current that makes the
+LED's square wave above. From 5 MHz to 10 MHz the curve of the pickup and its amplifier stood
+2.2 to 3.5 times as high as the CW501's, above the line, while the CW501's stayed below it. We have
+not found why.
+
+Each curve divides by a fixed gain, 10 for the CW501 and 32 for the pickup and its amplifier ("The
+amplifier and the 50 Ω load"), and a gain that changes with the frequency would move its curve up or
+down. A second run over the same frequencies without the amplifier put the amplifier's own gain at
+31 to 38 times from 0.1 MHz to 20 MHz, which moves its curve by about a fifth at most. NewAE's
+typical response of the CW501 is not flat either: from 2 MHz it rises by about 1.5 dB to 30 MHz, the
+end of the figure, and by about 6 dB to 90 MHz [36]. Above 15 MHz, T.VCC comes through the 10X
+probe's long ground lead, which loses part of a fast signal ("The probe's ground lead at 16 MHz"),
+so the right end of the figure is less sure. At 3 MHz the tone at T.VCC came out weakest, under
+1 mV, so the two 3 MHz points are less sure too, and drawn hollow.
+
+### Radio, and power-on
+
+With the LED off and the 20 MHz limit on, in 64 captures at 0.2 V a division, the FM band, 80 MHz to
+110 MHz, carried 1.8 mV rms at the CW501's output, most of it the oscilloscope's own noise at that
+scale. Through the pickup, at the amplifier's output, it carried 20.8 mV, its strongest line near
+the station at 87.8 MHz ("Less noise: a ground spring or a coax cable"). We did not measure either
+gain at those frequencies, so we cannot say how much less radio the CW501 picks up at the shunt.
+
+An amplifier after the CW501 would get its output at power-on, so we looked at that too. We plugged
+the serial adapter in three times with the pickup without its amplifier and three times with the
+CW501, each into a 50 Ω terminator on channel 1, the load an amplifier gives, and triggered on T.VCC
+through the 10X probe; that terminator was for this test only. At the start of each record, 15 µs
+before T.VCC crossed 1 V, it already stood at about 0.5 V to 0.8 V, so these records hold smaller
+rises than the one of "What the transformer keeps away from the amplifier". The pickup moved at most
+33 mV, in short spikes just before and during the rise, and averaged over 200 ns it stayed within
+1 mV. The CW501's output rested at +0.26 V with the board off, spiked up to 88 mV from that level in
+the same way, and then fell: by the end of the record, 55 µs after the trigger, its average over
+200 ns was 19 to 42 mV below that level. We set its null with the board running, so we think it was
+heading for the level it has then. We did not put an amplifier after the CW501: its output is
+already ten times the voltage across the shunt, and the attacks above did not need one.
 
 ## The parasite radio
 
@@ -2907,8 +3249,8 @@ nobody had seen. Next on this board: the same attacks with this repository's spa
 32. Siglent, "SDS1000X-E & SDS1000X-U Digital Oscilloscope User Manual", UM0101E-E05A, July 2020:
     page III (the protective earth), page IX (the power cord and the front panel terminals), pages 6
     to 8 (compensating a probe, its ground clip on the ground terminal before its tip goes on the
-    output), page 126 (Math, addition or subtraction) and page 155 (the screen's grid of 14 by 8
-    divisions).
+    output), page 24 (the frequency counter), page 126 (Math, addition or subtraction) and page 155
+    (the screen's grid of 14 by 8 divisions).
     https://www.siglent.com/wp-content/uploads/2024/08/SDS1000X-ESDS1000X-U_UserManual_UM0101E-E05A.pdf
 33. Tektronix, "ABCs of Probes", primer 60W-6053-8, 2004: pages 15 and 16 (differential
     measurements), 19 and 20 (floating measurements, floating the oscilloscope) and 44 and 45
@@ -2918,6 +3260,15 @@ nobody had seen. Next on this board: the same attacks with this repository's spa
     https://nostarch.com/hardwarehacking
 35. NewAE Technology, "CW501 Differential Probe", ChipWhisperer documentation.
     https://chipwhisperer.readthedocs.io/en/latest/Tools/CW501%20Differential%20Probe.html
+36. NewAE Technology, "Simple Differential Probe" (NAE-DIFFPROBE), product datasheet NAE-HPROBE-15,
+    last updated 2018-02-13: pages 1 and 2 (its features, usage and power), page 3 (its schematic)
+    and page 4 (its typical bandwidth).
+    https://media.newae.com/datasheets/NAE-DIFFPROBE_datasheet.pdf
+37. NewAE Technology, "CW503 Probe Power Supply", ChipWhisperer documentation.
+    https://chipwhisperer.readthedocs.io/en/latest/Tools/CW503%20Probe%20Power%20Supply.html
+38. Analog Devices, "AD8129/AD8130 Low Cost 270 MHz Differential Receiver Amplifiers", data sheet,
+    Rev. C: pages 4, 6 and 8 (the input bias current) and table 4 (the absolute maximum ratings).
+    https://www.analog.com/media/en/technical-documentation/data-sheets/AD8129_8130.pdf
 
 To read more:
 
