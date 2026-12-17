@@ -399,7 +399,8 @@ captures, and the first sections show how we get them.
   8 MHz crystal next to it, the part that sets the speed of the chip's clock. It runs at 3.3 V and
   holds the password.
 - The shunt is a 10 Ω resistor, and the pickup is our name for the transformer with its 100 nF
-  capacitor. On our board they plug in, so that they come out and go back. The red clip takes the
+  capacitor. On our board they are one part, held together by epoxy, that plugs in and comes out
+  ("Our pickup"). The red clip takes the
   board's VCC to one end of the shunt, and the other end feeds the chip's VCC pin, so the current
   into that pin goes through the shunt. On a Notduino built from NewAE's kit, the shunt is R1 and
   the pickup is soldered across it ("Run the SPA yourself" says how). On this bench the transformer
@@ -410,10 +411,113 @@ captures, and the first sections show how we get them.
   bigger. A USB-C cable powers it, and the coax cable takes its output to channel 1.
 - The black probe is the trigger. It goes from the chip's pin PC0 to the oscilloscope's EXT input,
   with its ground clip on GND.
-- The colored wires go to a USB-serial adapter. The PC talks to the chip through it, and it also
-  powers the board at 3.3 V.
+- The colored wires go to a USB-serial adapter ("Wire it" says where each goes). The PC talks to
+  the chip through it, and it also powers the board at 3.3 V.
 - The box with the screen is a Bus Pirate 6 [6]. It blinks a red LED on the board's supply, to make
   the bench noisier on purpose. The two are optional (see "Noise, and why we average").
+
+#### Our pickup
+
+In the bench photos the pickup is the small block under the amplifier's input, where the white case
+of its transformer, a T1-1T-X65+, and its SMA connector show. Its 100 nF capacitor and its own 10 Ω
+shunt sit in epoxy on the side of that case where the transformer's pins come out. The pickup takes
+R1's place, which on our board has receptacles, small sockets that take a part's leads. One wire of
+the pickup goes into R1's receptacle on the side of the T.VCC test point, which joins the chip's VCC
+pin, and a red wire brings the board's VCC from JP2's pin 1, on R1's supply side, to a red clip on
+the pickup's other wire. The current into the chip's VCC pin then goes through the shunt in the
+epoxy. The two wires can swap places; that turns the trace over, and either way works. We soldered
+it by hand as a rough prototype, to use until rfsnitch's own printed circuit board arrives.
+
+To put it in:
+
+1. Unplug all the USB cables ("Wire it").
+2. Take every jumper off JP2. A jumper is a small plastic cap that joins two pins: on JP2's pins 1
+   and 2 one shorts the shunt, and on pins 2 and 4 one puts the chip's supply on X1 and X2, the
+   board's own SMA connectors ("Build the board"). Then take the shunt out of R1's place. On the
+   multimeter's ohms range, find the receptacle there that reads close to 0 Ω to the T.VCC test
+   point, and plug one wire of the pickup into it.
+3. Find JP2's pin 1: of JP2's pins, only pin 1 reads close to 0 Ω to R1's other receptacle, which
+   stays empty. Put the red wire on it, and the red clip on the pickup's other wire.
+4. Screw the amplifier onto the transformer's SMA connector, never onto X1 or X2; ours sits on SMA
+   adapters screwed between the two, as the photos below show. Put its coax cable on channel 1,
+   through the 50 Ω terminator ("Wire it"), with the adapters, the amplifier and the cable away from
+   the red clip and the board.
+5. Check that R1's empty receptacle reads about 10 Ω to T.VCC: the red wire and the pickup's shunt.
+   Any other reading means a wire in the wrong place or a fault in the pickup.
+6. Check that neither R1's empty receptacle nor T.VCC reads close to 0 Ω to the shell of the
+   transformer's SMA connector. That shell becomes the oscilloscope's ground, so a reading near 0 Ω
+   there is a short circuit, from something that touches the shell or from a fault inside the
+   pickup: find it before you plug anything in.
+7. Plug the USB cables back in. With the firmware running, the multimeter on DC volts and its black
+   lead on GND, T.VCC should read 3.0 V or more ("Run the SPA yourself" says what to do if it reads
+   less).
+
+To take it out, unplug all the USB cables, unscrew the amplifier from the transformer's SMA
+connector, take the red wire off JP2 and the pickup out of R1's place, and put a shunt back there:
+with R1's place empty, AVCC keeps the supply and VCC has none ("Plug-in shunts").
+
+Connect the amplifier only to the transformer's SMA connector: with a jumper on JP2's pins 2 and 4,
+X1 and X2 carry the chip's supply. Keep the transformer's SMA connector, the SMA adapters screwed
+between it and the amplifier, and the amplifier from touching the board and the red clip, which
+carries the board's VCC. Their metal shells and the amplifier's ground become the oscilloscope's
+ground, and the secondary, a coil of about 0.2 Ω ("The coil"), joins the connector's center pin to
+its shell, so any of them on a point but GND makes a short circuit ("A ground clip on anything but
+GND makes a short circuit").
+
+<p align="center">
+  <img src="docs/img/pickup_plugged_in.jpg" height="340" alt="Our plug-in pickup on the board">
+  <img src="docs/img/pickup_plugged_in_drawn.png" height="340" alt="How it plugs in, drawn">
+</p>
+<p align="center">
+  <img src="docs/img/pickup_epoxy.jpg" height="300" alt="Our plug-in pickup in its epoxy">
+  <img src="docs/img/pickup_epoxy_drawn.png" height="300" alt="The plug-in pickup, drawn">
+</p>
+
+At the top, the pickup on our board, the amplifier above it, and the red clip on one of its wires.
+Below, the pickup off the board. Its drawing shows the transformer as its core and its two coils;
+the epoxy covers the shunt, the capacitor and the joints. It puts the capacitor on the supply's side
+of the primary. We did not note which side ours has: the parts list of "Run the SPA yourself" lets
+it go on either side, and says what C0G means. Move the pickup only to another low-voltage board, at
+3.3 V or 5 V and powered through a USB port of a PC, straight or through a USB hub, as ours is,
+never to one inside anything that plugs into a wall socket ("A differential probe, and the pickup",
+"Good habits"). Check that board as "Probes on a board you did not build" says before the trigger
+probe goes on. There its own shunt must be the only path from the supply to each VCC pin of the
+chip, and the capacitors between it and the chip come off, as "The usual changes" says. Its 10 Ω
+drops 10 mV for each mA the chip draws, so check the chip's VCC with the pickup in place.
+
+An earlier pickup, on another Notduino of ours with a 10 Ω shunt at R1, shows the same parts with
+no epoxy. Its shunt is the blue resistor at R1. Thin wires join the shunt's two ends to the
+transformer, the white block in an eight-pin socket; the two positions at the socket's notched end
+stay unused.
+
+<p align="center">
+  <img src="docs/img/pickup_on_board.jpg" height="300" alt="An earlier pickup across R1">
+  <img src="docs/img/pickup_on_board_drawn.png" height="300" alt="The earlier pickup, drawn">
+</p>
+<p align="center">
+  <img src="docs/img/pickup_side.jpg" height="260" alt="The earlier pickup from the side">
+  <img src="docs/img/pickup_loose.jpg" height="260" alt="The earlier pickup from below">
+</p>
+<p align="center">
+  <img src="docs/img/pickup_below_drawn.png" height="300" alt="The earlier pickup's pins, drawn">
+</p>
+
+The two photos under it show that earlier pickup out of the board, from the side and from below. The
+100 nF C0G capacitor is the pale part across the socket. One end is on pin 4, of the primary, and
+the other on the wire to the shunt. Nothing on the primary's side, pins 4 and 6, the capacitor and
+the wires to the shunt, may touch the secondary's side, pins 1, 2 and 3 and the transformer's SMA
+connector: pin 2 joins the middle of the secondary inside the transformer. The socket's legs under
+pins 2 and 5, which stay unconnected, are cut short. The bottom drawing keeps the pins in their
+places and simplifies the wires and the capacitor's place; its numbers are the transformer's. Seen
+from above, the mark on the transformer's top that shows pin 6 sits at the end away from the notch,
+on the side away from the SMA connector. The other drawings place each part by what it joins, and
+none is to scale.
+
+The photos show jumpers. On the earlier pickup's board an orange one sits on JP2's pins 2 and 4, and
+a blue one by the crystal on JP8. On our board a green one sits on JP2's pins 2 and 4 in the top
+photo, and green ones sit on JP8 and JP9 in the bench photos. "Build the board" says what each
+joins: with nothing plugged into the board's own SMA connectors, X1 and X2, or into its 20-pin
+connector, they do nothing here, and it asks you to leave them all off.
 
 ### A power trace
 
@@ -658,12 +762,14 @@ amplifier.
   51 Ω, in the supply before the shunt. With the firmware running, pin 7 of the chip (the T.VCC test
   point) should read 3.0 V or more: the chip can reset itself when its supply drops below 2.5 V to
   2.9 V. If it reads less, put a wire in R5's place. Before you add the LED of "Add the noise", put
-  the wire there in any case: the LED's current goes through R5 too.
+  the wire there in any case: the LED's current goes through R5 too. We kept R5 at 51 Ω on our
+  Notduino of the lessons ("The setups side by side"), in its runs with the LED too.
 - The pickup: a Mini-Circuits T1-1T-X65+ transformer [18] with a 100 nF C0G capacitor ("The
   transformer" and "The capacitor" in "How it works" say what they do). The primary (pins 4 and 6;
   pin 6 is at the index mark on the body) goes across the shunt, with the capacitor in series in
   one of its legs. The secondary goes to an SMA connector: pin 3 to its center, pin 1 to its shell.
-  Pins 2 and 5 stay unconnected. C0G, also called NP0, is a ceramic whose value stays put with
+  Pin 2, the secondary's center tap (its middle), and pin 5 stay unconnected ("Our pickup" has
+  photos and drawings of ours). C0G, also called NP0, is a ceramic whose value stays put with
   temperature and time.
 - The amplifier: an LNA module sold for 10 kHz to 3 GHz and 32 dB of gain, with SMA connectors.
   Ours takes 5 V from its USB-C socket. Power it from a USB hub that does not feed the USB-serial
@@ -1979,9 +2085,10 @@ out, so of the supply's capacitors only C1, 100 nF, remains, after R5. For the p
 take out, the LED of the next part in C3's holes and later a capacitor in C6's, we use Mill-Max
 0132-0-15-15-30-27-04-0 pin receptacles: their tail, 0.020 in (0.51 mm) across, fits the board's
 small holes and is soldered there, and they take leads from 0.015 in to 0.025 in (0.38 mm to
-0.64 mm) across [29]. Its chip was new: the one whose fuses "A new chip" reads. No jumper sits on
-JP2, JP8 or JP9, as "Build the board" asks, but for the coax runs of "Less noise: a ground spring
-or a coax cable". The serial adapter and the probes go where they went on the first board.
+0.64 mm) across [29]. Its chip was new: the one whose fuses "A new chip" reads. In these runs no
+jumper sat on JP2, JP8 or JP9, as "Build the board" asks, but for the coax runs of "Less noise: a
+ground spring or a coax cable". The serial adapter and the probes go where they went on the first
+board.
 
 With the LED off, the SPA found the password at M = 1: 259 captures in 38 s, the fewest spa.py takes
 for 7 characters (a reference and 36 candidates a position), as through the transformer and the
@@ -2103,7 +2210,8 @@ to 8 µs, after spa.py's filter and alignment.
 | SPA | M = 1: 259 captures in 37 s | M rose from 1 to 16: 4,699 captures in 666 s | M = 1: 259 captures in 38 s |
 | CPA | 200 traces in 33 s | 3,000 traces in 563 s | 800 traces in 133 s |
 
-On our Notduino of the lessons, the transformer and the 10 Ω shunt sit in sockets.
+On our Notduino of the lessons, R1's place holds the plug-in pickup, whose own 10 Ω shunt is the
+10 Ω of the R1 row ("Our pickup").
 
 ### Less noise: a ground spring or a coax cable
 
@@ -2474,7 +2582,7 @@ a division, 100.
 
 Our plug-in pickup carries its own 10 Ω shunt: it plugs into R1's receptacle on T.VCC's side, and
 the red clip brings the supply from R1's other side to that shunt; the board is out of the picture.
-The attenuator is the silver part, the gold ones between it and the pickup's own SMA connector are
+The attenuator is the silver part, the gold ones between it and the transformer's SMA connector are
 SMA adapters, and the amplifier sits on top.
 
 ### Both clocks side by side
