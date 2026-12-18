@@ -3025,6 +3025,16 @@ converters keep the probe's ground apart from its own USB [37]. We left that pin
 bench the coax ties the CW501's ground to the oscilloscope's, and the trigger probe's ground clip
 ties the board's GND to the oscilloscope's too.
 
+The CW501's inputs also put a little capacitance on the circuit. To get an idea of how much, we made
+a quick measurement with what we had on the bench. A signal generator fed one input through a 10 kΩ
+resistor, with the other input and the generator's ground on the CW501's ground, and the CW503 on.
+The resistor and the input's capacitance form a low-pass filter. We read the CW501's output with the
+resistor in place and again with it shorted. The ratio of the two showed how the voltage at its
+input fell as the frequency rose from 0.5 MHz to 8 MHz, and that gave about 3 pF, for the CW501 as
+it comes, with its two female input pins. It was rough work, so take the 3 pF only as an
+approximate figure. For comparison, the data sheet of our 10X probe, a Siglent PP215, gives it 16 pF
+to 20 pF [20].
+
 ![The CW501 on JP2 of the second board, drawn](docs/img/setup_diff.png)
 
 ### Set it up
@@ -3520,7 +3530,7 @@ nobody had seen. Next on this board: the same attacks with this repository's spa
 19. Arduino, ArduinoCore-avr, release 1.8.8: bootloaders/optiboot/optiboot_atmega328.hex
     (optiboot, under the GNU General Public License).
     https://github.com/arduino/ArduinoCore-avr/blob/1.8.8/bootloaders/optiboot/optiboot_atmega328.hex
-20. Siglent, "SIGLENT Series Probe" data sheet: the PP215. A copy at a distributor:
+20. Siglent, "SIGLENT Series Probe" data sheet: the PP215 on page 2. A copy at a distributor:
     https://www.welectron.com/mediafiles/datasheets/siglent/Siglent_Probe_Datasheet-Web.pdf
 21. NewAE Technology, "Capture" overview, ChipWhisperer documentation.
     https://chipwhisperer.readthedocs.io/en/latest/Capture/overview.html
