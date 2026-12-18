@@ -381,8 +381,9 @@ limits: an LED on one of the chip's pins, or a faster clock, which takes more cu
 voltage, 3.8 V at 16 MHz by the same reckoning. Below them, the chip resets, or runs where its data
 sheet promises nothing. With an amplifier to make the signal bigger, a smaller shunt is enough and
 leaves the chip more of its supply: our pickup, later, uses 10 Ω. "The probes" says how to check
-T.VCC. Without `--low-pass`, a bigger shunt helped spa.py and not cpa.py; through a coax cable with
-it, the 10 Ω shunt did as well ("A bigger shunt: more signal, and more noise").
+T.VCC. Through a coax cable, a bigger shunt helped spa.py without `--low-pass` and did not help
+cpa.py; with `--low-pass` the 10 Ω shunt did at least as well ("A bigger shunt: more signal, and
+more noise").
 
 ### Build the board
 
@@ -502,7 +503,7 @@ are. Pick USBasp in the list and check that its USB ID reads 16C0 05DC. Set the 
 the green arrow to WinUSB, and click the big button: Install Driver when the USBasp has no driver,
 Replace Driver when it has another one, or Reinstall Driver when it has WinUSB already, as ours had
 (Upgrade Driver or Downgrade Driver when its WinUSB is another version). The small arrow on the
-button opens other choices, open in the screenshot below; you do not need them.
+button opens other choices, open in the second screenshot below; you do not need them.
 
 ![Zadig's Options menu](docs/img/zadig_list_all.png)
 
@@ -656,11 +657,10 @@ at 8 MHz. The builds also hold AVR-LibC's start-up and watchdog code, under its 
 
 If the chip has optiboot, the bootloader of "A new chip" (an Arduino UNO comes with it), avrdude [15]
 loads the firmware through the USB-serial adapter, which restarts the chip through DTR. On Windows,
-type avrdude's full path, or add its folder to PATH, as "A new chip" says, and run the commands
-below from the `rfsnitch` folder. COM5 is an example: put your adapter's port in its place. To find
-it on Windows, open Device Manager, Ports (COM & LPT), and unplug and plug in the adapter: the line
-that goes away and comes back is yours. On Linux it looks like `/dev/ttyUSB0`, on macOS like
-`/dev/cu.usbserial-XXXX`. From the `rfsnitch` folder:
+type avrdude's full path, or add its folder to PATH, as "A new chip" says. COM5 is an example: put
+your adapter's port in its place. To find it on Windows, open Device Manager, Ports (COM & LPT), and
+unplug and plug in the adapter: the line that goes away and comes back is yours. On Linux it looks
+like `/dev/ttyUSB0`, on macOS like `/dev/cu.usbserial-XXXX`. From the `rfsnitch` folder:
 
 ```
 cd firmware\password
@@ -697,7 +697,7 @@ Take the USB-serial adapter's wires off JP4 first, and put them back once the US
 board: through those wires the USBasp's 5 V would reach the adapter. **This command writes the
 chip's fuses and erases the whole flash, a bootloader too**: lfuse 0xFF runs the chip from its
 crystal, so write it only with the crystal in place, and hfuse 0xD9 starts the chip at the firmware,
-with no bootloader.
+with no bootloader. From the `rfsnitch` folder:
 
 ```
 cd firmware\password
@@ -864,9 +864,9 @@ from the oscilloscope. It swings around 0 V because channel 1's AC coupling keep
 T.VCC out and lets only its changes through ("The capacitor"). The bursts follow the chip's clock:
 the black bar is 125 ns, one tick at 8 MHz. More current pulls T.VCC down, so each burst shows as a
 dip. The two deeper dips at 0 µs and 2.25 µs come with the edges of the trigger pulse, the trigger
-pin switching, not the check: they show at every point of the board, even with the probe's tip on
-GND ("What the probe sees"). From its lowest to its highest this capture spans 96 mV at the probe
-tip; the 10X probe divides that by 10, so the oscilloscope's input sees about 10 mV.
+pin switching, not the check: they show at every point we probed, even with the probe's tip on GND
+("What the probe sees", "Along the supply"). From its lowest to its highest this capture spans 96 mV
+at the probe tip; the 10X probe divides that by 10, so the oscilloscope's input sees about 10 mV.
 
 ### The trigger
 
@@ -935,10 +935,10 @@ both.
 The lessons add `--low-pass` to every spa.py and cpa.py command, for the FM radio in the probe's
 captures, whose band runs from 87.5 MHz to 108 MHz in most countries ("What the probe sees"). On our
 board, in four runs in a row, spa.py needed 259 captures with it each time, the fewest it takes, and
-555 and 407 without it ("Run the SPA yourself"). Through a coax cable from the SMA connector, with a
-10 Ω shunt in place of the kit's 51 Ω, it saved no captures at 8 MHz ("A bigger shunt: more signal,
-and more noise"). Where the rest of this README speaks of spa.py's or cpa.py's filter, it means the
-high-pass filter.
+555 and 407 without it ("Run the SPA yourself"). On another of our boards, with C2 to C7 left out
+and a 10 Ω shunt, through a coax cable from its SMA connector, it saved no captures at 8 MHz ("A
+bigger shunt: more signal, and more noise"). Where the rest of this README speaks of spa.py's or
+cpa.py's filter, it means the high-pass filter.
 
 ### Lining up the captures
 
@@ -1358,7 +1358,7 @@ sets of 3,000 captures and ran cpa.py's attack on each set 20 times, each time w
 a new random order, lined up and filtered as cpa.py does, with `--low-pass` and without it. Each
 line of the figure is the average, over the 20 orders, of how many key bytes were right: it reaches
 16 only when every order has the whole key. Most bytes come out quickly: with 100 captures, on
-average 11.5 of the 16 were right with `--low-pass`, and 9 without it.
+average 11.5 of the 16 were right with `--low-pass`, and 9.3 without it.
 
 With `--low-pass`, cpa.py needed a median of 275 captures for the whole key in the first set, from
 200 to 450 depending on the order, and 300 in the second, from 150 to 700. Without it, the medians
@@ -1695,8 +1695,8 @@ alignment:
   dips too; the right way round it would show peaks.
 
 On the day of the lessons the same board and probe gave a smaller signal and much less noise,
-measured the same way: the average spanned 75 mV, and a typical capture strayed from it by 3.1 mV
-rms (3.5 mV before the alignment), so the signal was about 24 times the noise.
+measured the same way: the average spanned 76 mV, and a typical capture strayed from it by 3.0 mV
+rms (3.5 mV before the alignment), so the signal was about 25 times the noise.
 
 ### Along the supply
 
@@ -1737,8 +1737,8 @@ s. The chip's signal at T.VCC was a little smaller than on the first board that 
 against 104 mV over the check ("What the probe sees"), but each capture carried less noise: 3.7 mV
 rms against 8.8 mV. Most of the difference was fast: before the alignment, a typical capture carried
 3.4 mV above 20 MHz, against the first board's 8.2 mV, and 2.0 mV from 0.5 MHz to 20 MHz, against
-4.0 mV. On the day of the lessons the first board itself carried less, measured the same way: 3.1
-mV, and 3.5 mV before the alignment ("What the probe sees"), against this board's 3.7 mV and 4.0 mV
+4.0 mV. On the day of the lessons the first board itself carried less, measured the same way: 3.0
+mV, and 3.5 mV before the alignment ("What the probe sees"), against this board's 3.7 mV and 3.9 mV
 on that earlier day. How much radio the wires pick up depends on how they lie and what is near them:
 on this one board, without C6, the noise above 20 MHz, the oscilloscope's own 2.2 mV included,
 ranged from 2.6 mV to 3.7 mV in our runs of that day, and up to 17.9 mV the next morning ("Less
@@ -1784,13 +1784,12 @@ LED that way.
 
 #### Set the LED blinking
 
-Plug the Bus Pirate 6 into the PC, and open its terminal in a serial terminal: it shows up as two
-serial ports, and its terminal is the one that answers when you press Enter. With miniterm, give it
-the Bus Pirate's port and no `--dtr 0`, as in
-`venv\Scripts\python -m serial.tools.miniterm COM7 115200`. If it first asks about VT100 color mode,
-answer `n`. Then type the text after each `>` and press Enter: `m dio`, `W 3.3`, `G 7`, then
-`100kHz` and `50%` when it asks. The other lines are its answers. We used the Bus Pirate firmware of
-its main branch at commit e348f3c:
+Plug the Bus Pirate 6 into the PC, and open it in a serial terminal: it shows up as two serial
+ports, and its terminal is the one that answers when you press Enter. With miniterm, leave out
+`--dtr 0` and add `--eol CR`: our runs opened its port with DTR on and ended each command with a CR
+alone. If it first asks about VT100 color mode, answer `n`. Then type the text after each `>` and
+press Enter: `m dio`, `W 3.3`, `G 7`, then `100kHz` and `50%` when it asks. The other lines are its
+answers. We used the Bus Pirate firmware of its main branch at commit e348f3c:
 
 ```console
 HiZ> m dio
@@ -1880,19 +1879,19 @@ With 220 µF at C6, one run each:
 
 The capacitor took the mountains away, but it did not make the SPA better: with the LED off it went
 from M = 1 to M = 8. The chip's signal at T.VCC stayed the same, 90 mV against 87 mV, while each
-capture's noise went from 3.7 mV to 6.5 mV rms. Before the alignment it went from 4.0 mV to 7.2 mV,
-and all of the rise was above 20 MHz (7.1 mV there against 3.4 mV), most of it in the line at
-87.8 MHz, three times as strong as without the capacitor: 5.8 mV against 2.0 mV. With the LED on,
-the SPA took about as long with the capacitor as without it, and the CPA half the traces, but the
-chip's signal at T.VCC came out smaller with the capacitor, 66 mV against 82 mV, for a reason we
-did not find. We then took the capacitor off again: with the LED off the noise came back to 3.5 mV,
-the line to 2.1 mV, and the SPA to M = 1 in 38 s. But we had moved the board and its wires to
-solder each time, and the radio a wire picks up changes with how it lies. So the next morning, the
-LED off, we plugged the capacitor into receptacles at C6 and took it out again, with the board on
-and no wire moved: the FM band read 17.7, 17.1 and 16.4 mV, out, in and out. The capacitor did not
-bring that noise: that morning the band read 3.4 mV to 5.7 mV before the coax test of "Less noise:
-a ground spring or a coax cable", and 16.4 mV to 17.7 mV after it. With the LED on, out, in and
-out, the smoothed captures spanned 201, 29 and 201 mV.
+capture's noise went from 3.7 mV to 6.5 mV rms. Before the alignment it went from 3.9 mV to 7.2 mV,
+and all of the rise was above 20 MHz (7.1 mV there against 3.4 mV), most of it in the line at 87.8
+MHz, three times as strong as without the capacitor: 5.8 mV against 2.0 mV. With the LED on, the SPA
+took about as long with the capacitor as without it, and the CPA half the traces, but the chip's
+signal at T.VCC came out smaller with the capacitor, 66 mV against 82 mV, for a reason we did not
+find. We then took the capacitor off again: with the LED off the noise came back to 3.5 mV, the line
+to 2.1 mV, and the SPA to M = 1 in 38 s. But we had moved the board and its wires to solder each
+time, and the radio a wire picks up changes with how it lies. So the next morning, the LED off, we
+plugged the capacitor into receptacles at C6 and took it out again, with the board on and no wire
+moved: the FM band read 17.7, 17.1 and 16.4 mV, out, in and out. The capacitor did not bring that
+noise: that morning the band read 3.4 mV to 5.7 mV before the coax test of "Less noise: a ground
+spring or a coax cable", and 16.4 mV to 17.7 mV after it. With the LED on, out, in and out, the
+smoothed captures spanned 201, 29 and 201 mV.
 
 ![Pin receptacles at C6, with the capacitor in them](docs/img/plain_receptacles.jpg)
 
@@ -2299,7 +2298,7 @@ divides the voltage by 10, it triggers too, at the level spa.py sets. Screw on b
 amplifier's cables before you plug in its USB-C, and never plug or unplug them while it has power:
 its seller forbids it.
 
-### The bench
+### The pickup's bench
 
 <p align="center">
   <img src="docs/img/bench_overview.jpg" width="720" alt="The whole bench seen from above">
@@ -2692,7 +2691,7 @@ On our third board, R1's place holds the plug-in pickup, whose own 10 Ω shunt i
 row ("Our pickup").
 
 All three columns ran without `--low-pass`. The first board's is the earlier day of "What the probe
-sees". On the day of the lessons the same board's signal was about 24 times its noise ("What the
+sees". On the day of the lessons the same board's signal was about 25 times its noise ("What the
 probe sees"); spa.py took 555 and 407 captures without `--low-pass` and 259 with it, and cpa.py
 found the key from 300 traces with it ("Run the SPA yourself", "Run the CPA yourself").
 
@@ -3153,8 +3152,8 @@ The current that fills a capacitor is its size times how fast its voltage climbs
 T.VCC moves, the bigger that difference. Over the capture, the CW501's output follows T.VCC's slope
 with a correlation of -0.91. It is negative because the CW501's + input sits on T.VCC's side, pin 2,
 so more current into the chip pulls its output down; the other way round only turns the trace over,
-as with the transformer ("The bench"). The CW501 gives ten times that current times R1's 51 Ω, so
-how far its output moves for each volt per microsecond of slope gives the chip's capacitance:
+as with the transformer ("The pickup's bench"). The CW501 gives ten times that current times R1's 51
+Ω, so how far its output moves for each volt per microsecond of slope gives the chip's capacitance:
 2.5 nF, close to the 2.2 nF that "A bigger shunt: more signal, and more noise" found on another
 board. Below about 20 kHz the CW501 gives less than ten times [32]; with that modelled, the same
 capture gives 2.2 nF to 2.3 nF, but fits it less well. That current really flows through R1, so
