@@ -33,15 +33,19 @@ value, and the attack models that with the Hamming weight of the result, its num
 It sends random plaintexts and captures the trace of each encryption. Then, for each of the 16
 key bytes and each of the 256 guesses of it, it predicts that Hamming weight in every trace and
 takes the Pearson correlation of the prediction with the traces, sample by sample. The right
-guess predicts what the chip handled, so its correlation is the largest, at a time the chip
-handles that byte. A transformer connected the other way round turns the correlation negative,
-so the largest |correlation| wins. Each capture is lined up with the first capture of the run
-and high-passed, and low-passed too with --low-pass, with the same functions as spa.py. Every 50
-traces the attack runs on all the traces so far, and the run stops as soon as the key found
-encrypts the first plaintext to the ciphertext the chip answered.
+guess predicts what the chip handled, so its correlation is the farthest from zero, at a time
+the chip handles that byte. The sign changes from one moment to the next, and a transformer
+connected the other way round turns the trace over, so the largest |correlation| wins. Each
+capture is lined up with the first capture of the run and high-passed, and low-passed too
+with --low-pass, with the same functions as spa.py. Every 50 traces the attack runs on all
+the traces so far, and the run stops as soon as the key found encrypts the first plaintext to
+the ciphertext the chip answered.
 
 The functions before Cpa need no scope or target, so they work on saved traces too.
 """
+if __name__ == '__main__':          # run as a file of this folder, where its imports cannot work
+    raise SystemExit('cpa: run the cpa.py in the folder above this one, the folder with '
+                     'requirements.txt')
 import argparse
 import contextlib
 import os
@@ -49,6 +53,7 @@ import signal
 import sys
 import time
 import zipfile
+import zlib
 from dataclasses import asdict, dataclass, replace
 
 import numpy as np
@@ -64,6 +69,7 @@ from .traces import Aligner
 
 TRACES = 1000
 EVERY = 50
+PROGRESS = 60               # seconds between the lines of a long capture that say how far it got
 # 70 us of trace, from 5 us before the trigger to 65 us after it: the trigger pulse, on which the
 # captures are lined up, the first round's 16 S-box loads, which end about 44 us after the
 # trigger at 8 MHz, and the stores and MixColumns after them, where most bytes leak more. The X-E
@@ -140,7 +146,8 @@ def load(path):
         with open(path, 'rb') as f, np.load(f) as z:
             traces, plaintexts, ciphertexts, times = (
                 z[k] for k in ('traces', 'plaintexts', 'ciphertexts', 'times'))
-    except (EOFError, KeyError, TypeError, ValueError, zipfile.BadZipFile) as e:
+    except (EOFError, KeyError, RuntimeError, TypeError, ValueError, zipfile.BadZipFile,
+            zlib.error) as e:
         raise ValueError(f'{path}: not a file of cpa.py --save ({e})') from e
     if not (traces.ndim == 2 and traces.size and times.shape == traces.shape[1:]
             and plaintexts.shape == ciphertexts.shape == (len(traces), 16)):
@@ -168,16 +175,18 @@ class Cpa(Aligner):
 
     def capture(self, n):
         """Capture until there are n traces, each of a new random plaintext. A capture after
-        which the target sent more than its answer, or that does not line up, is done again."""
+        which the target sent more than its answer, or that does not line up, is done again.
+        Every PROGRESS seconds it says how many traces it has and about how long the rest take."""
         sent, clipped, first = [], 0, len(self.traces)
         lo, hi = self.scope.code_range()
+        began = shown = time.perf_counter()
 
         def fire():
             plaintext = os.urandom(16)
             sent[:] = [plaintext, self.target.encrypt(plaintext)]
 
         def check(trace):
-            nonlocal clipped
+            nonlocal clipped, shown
             self.target.check_quiet()
             volts, lag = self.volts(trace)
             self.traces.append(volts.astype(np.float32))
@@ -185,14 +194,20 @@ class Cpa(Aligner):
             self.ciphertexts.append(sent[1])
             self.keep(lag)
             clipped += int(((trace.codes <= lo) | (trace.codes >= hi)).sum())
+            now = time.perf_counter()
+            if now - shown >= PROGRESS and len(self.traces) < n:
+                shown = now
+                left = (n - len(self.traces)) * (now - began) / (len(self.traces) - first)
+                left = f'{left:.0f} s' if left < 120 else f'{left / 60:.0f} min'
+                self.note(f'captured {len(self.traces)} of {n} traces, the rest in about {left}')
 
         capture_traces(self.scope, fire, n - len(self.traces), self.timeout,
                        resync=self.target.resync, note=self.note, settled=self.settled,
                        stopping=self.stopping, check=check)
         self.settled = True
         if clipped:
-            self.note(f'warning: {clipped} samples clipped in traces {first + 1} to {n}: a '
-                      'larger volts per division leaves room')
+            self.note(f'warning: {clipped} {"sample" if clipped == 1 else "samples"} clipped in '
+                      f'traces {first + 1} to {n}: a larger volts per division leaves room')
 
     def volts(self, trace):
         """The capture in volts, lined up with the first capture of the run and through clean()
@@ -259,23 +274,26 @@ def main(argv=None):
         given = [f'--{name.replace("_", "-")}' for name in SCOPE_OPTIONS
                  if getattr(a, name) is not None]
         given += [option for option, on in (('--raw', a.raw), ('--low-pass', a.low_pass),
-                                             ('--save', a.save)) if on]
+                                             ('--save', a.save is not None)) if on]
         if given:
             p.error(f'{", ".join(given)}: not with --load')
     else:
         if a.raw and a.low_pass:
             p.error('--raw and --low-pass: one or the other')
         first = defaults(p, a, SETTINGS)
-        if a.save:
+        if a.save is not None:
             check_save(p, a)
-    ctrl_c, saved = CtrlC(), []
+    ctrl_c, saved, failure = CtrlC(), [], None
     # --load reads no device, so Ctrl+C can stop it at once
     old_handler = signal.signal(signal.SIGINT,
                                 signal.default_int_handler if a.load is not None else ctrl_c)
     scope = target = cpa = settings = None
     try:
         if a.load is not None:
-            traces, plaintexts, ciphertexts, times = load(a.load)
+            try:
+                traces, plaintexts, ciphertexts, times = load(a.load)
+            except MemoryError as e:    # load() reads every trace: --traces cannot help
+                raise ValueError(f'{a.load}: not enough memory to load it ({e})') from e
             total = min(a.traces, len(traces))
 
             def get(n):
@@ -310,12 +328,12 @@ def main(argv=None):
             print(f'{i:4d}     {b.guess:02x}  {b.peak:8.3f}  {b.wrong:10.3f}  '
                   f'{times[b.sample] * 1e6:7.2f}')
         if key is None:
+            hint = f'try more traces, such as --traces {2 * n}'
             if a.load is not None and n == len(traces):
                 hint = f'the file holds only {n} traces'
-            else:
-                hint = f'try more traces, such as --traces {2 * n}'
-            print(f'cpa: the key found with {n} traces does not check out: {hint}',
-                  file=sys.stderr)
+            elif a.load is None:
+                hint = f'check the setup as "Run the CPA yourself" in the README says, or {hint}'
+            failure = f'the key found with {n} traces does not check out: {hint}'
             return 1
         print(f'key: {key.hex()}')
         if key.isascii() and key.decode('ascii').isprintable():
@@ -326,15 +344,15 @@ def main(argv=None):
         print('stopped')
         return 130
     except MemoryError:
-        print('cpa: not enough memory for so many traces: try fewer, with --traces',
-              file=sys.stderr)
+        failure = 'not enough memory for so many traces: try fewer, with --traces'
         return 1
     except (ImportError, RfsnitchError, ValueError, OSError) as e:
-        return failed('cpa', e)
+        failure = e                         # its message goes last, after the lines below
+        return 1
     finally:
         try:
             if cpa is not None and cpa.lags:
-                print(cpa.moved())
+                print(cpa.moved(), flush=True)
             if a.save and cpa is not None and len(cpa.traces) > (saved[-1] if saved else 0):
                 try:                        # the traces since the last save, when a run stops
                     save(a.save, cpa, settings)
@@ -343,7 +361,7 @@ def main(argv=None):
                 except (OSError, ValueError, KeyboardInterrupt, MemoryError) as e:
                     kept = (f'it keeps the {saved[-1]} traces saved before' if saved
                             else 'nothing was saved')
-                    print(f'cpa: --save: {e or type(e).__name__}: {kept}', file=sys.stderr)
+                    print(f'cpa: --save: {str(e) or type(e).__name__}: {kept}', file=sys.stderr)
         finally:
             if target is not None:
                 target.close()
@@ -353,3 +371,9 @@ def main(argv=None):
                 with contextlib.suppress(OSError):
                     os.remove(a.save)       # the empty file made at the start
             signal.signal(signal.SIGINT, old_handler)
+            if failure is not None:
+                sys.stdout.flush()          # the lines above come first, also through a pipe
+                if isinstance(failure, BaseException):
+                    failed('cpa', failure)
+                else:
+                    print(f'cpa: {failure}', file=sys.stderr)

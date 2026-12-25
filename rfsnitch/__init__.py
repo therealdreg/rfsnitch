@@ -25,10 +25,11 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-"""rfsnitch: power analysis of a chip through an RF transformer across its supply shunt.
+"""rfsnitch: power analysis of a chip through a shunt in its supply.
 
 The scope drivers are in rfsnitch.scopes, the chips under attack in rfsnitch.targets, and each
 attack in its own module, rfsnitch.spa and rfsnitch.cpa, with what they share in
-rfsnitch.traces.
+rfsnitch.traces (the alignment and the filters), rfsnitch.autooffset (the captures and the
+offset) and rfsnitch.cli (the command line).
 """
 __version__ = '0.1.0'

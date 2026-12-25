@@ -37,7 +37,7 @@ import re
 import time
 
 from ..errors import LinkError
-from .serial_target import SerialTarget
+from .serial_target import RESTARTED, SerialTarget
 
 CIPHERTEXT = re.compile(rb'[0-9a-f]{32}')
 
@@ -45,6 +45,8 @@ CIPHERTEXT = re.compile(rb'[0-9a-f]{32}')
 class AesTarget(SerialTarget):
     BANNER = b'aes'
     PROMPT = b'pt: '
+    FIRMWARE = 'the AES firmware'
+    LOAD = '"Load the AES firmware"'
 
     def encrypt(self, plaintext):
         """Send a 16-byte plaintext and return the chip's ciphertext, 16 bytes."""
@@ -54,11 +56,12 @@ class AesTarget(SerialTarget):
         self.write(b'\r' + line.encode('ascii') + b'\n')
         got = self.read_until(self.PROMPT)
         if self.BANNER in got:
-            raise LinkError(f'the target restarted: after {line} it sent {got[-40:]!r}')
+            raise LinkError(f'the target restarted: after {line} it sent {got[-40:]!r}'
+                            + RESTARTED)
         if not got.endswith(self.PROMPT):
             raise LinkError(f'the target did not answer {line} with its prompt "pt: " (it sent '
-                            f'{got[-40:]!r}): is the AES firmware on the chip, and is this its '
-                            'port?')
+                            f"{got[-40:]!r}): does the wire from the adapter's TX reach the "
+                            "chip's RX, is the AES firmware on the chip, and is this its port?")
         answer = got[:-len(self.PROMPT)].strip()
         if answer == b'ERR':
             raise LinkError(f'the target answered ERR to {line}: a line it got was not 32 '

@@ -28,7 +28,7 @@
 """What every scope driver provides, and the types it trades in.
 
 A driver is a subclass of Scope for one family of scopes. It gets an open transport and the
-scope's identity; template.py lists what spa.py and cpa.py need from it.
+scope's identity; template.py lists what spa.py, cpa.py and parasite_radio.py need from it.
 """
 import re
 from dataclasses import dataclass
@@ -107,9 +107,9 @@ class Scope:
         Raises SetupError when the scope kept another value or cannot take one."""
         raise NotImplementedError
 
-    def arm(self):
+    def arm(self, timeout=2.0):
         """Return once the scope is armed and a trigger from now on is caught: the attack makes
-        the target work right after."""
+        the target work right after. CaptureError if it does not arm in `timeout` seconds."""
         raise NotImplementedError
 
     def wait(self, timeout):

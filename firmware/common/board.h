@@ -114,8 +114,8 @@ static inline void read_line(char *buf, uint8_t size)
     buf[n] = '\0';
 }
 
-/* The scope starts its capture on the rising edge. The pulse is the same width every time, so
-   it tells nothing about the data. */
+/* The scope triggers on the rising edge and puts time 0 there. The pulse is the same width every
+   time, so it tells nothing about the data. */
 static inline void trigger_pulse(void)
 {
     TRIGGER_PORT |= (1 << TRIGGER_BIT);

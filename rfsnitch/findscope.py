@@ -39,7 +39,13 @@ In this order:
 3. USB: the USBTMC devices whose vendor ID a driver declares in USB_VIDS, each asked *IDN?. A
    USB device of any other vendor is not opened, not even to read its serial number. With two
    scopes there it stops and names both: give --scope one of them.
+
+check_lan() makes the same TCP connection for a LAN address given with --scope, so that an
+address where nothing answers fails within 1.5 s.
 """
+if __name__ == '__main__':          # run as a file of this folder, where its imports cannot work
+    raise SystemExit('findscope: run the findscope.py in the folder above this one, the folder '
+                     'with requirements.txt')
 import argparse
 import os
 import socket
@@ -53,9 +59,12 @@ from .scopes import DRIVERS, IDN, driver_for
 PORTMAPPER = 111
 LAN_TIMEOUT = 1.5           # seconds for the TCP connection to port 111
 IDN_TIMEOUT = 5.0           # seconds to open a resource and for its *IDN?
-HINT = ('Is the scope on and its cable in? On the LAN, give its address: spa.py or cpa.py '
-        '--scope, findscope.py --lan or RFSNITCH_SCOPE_LAN. Over USB on Windows, the scope '
+HINT = ('Is the scope on and its cable in? On the LAN, give its address with --scope '
+        '(--lan to findscope.py) or in RFSNITCH_SCOPE_LAN. Over USB on Windows, the scope '
         'needs the WinUSB driver.')
+LAN_HINT = ('Is the scope on, its LAN cable in, and this PC on the same network? The scope shows '
+            'its address under Utility, IO Set, IP Set; if it does not answer there, switch it '
+            'off and on with the cable in.')
 
 
 @dataclass
@@ -137,6 +146,23 @@ def _why(e):
     return f'{type(e).__name__}: {e}'
 
 
+def check_lan(resource, connect=None):
+    """LinkError, with LAN_HINT, when resource is TCPIP0::ADDRESS::INSTR and ADDRESS takes no TCP
+    connection on port 111 within LAN_TIMEOUT. Where nothing answers, and on Windows also where
+    the port is refused, pyvisa-py would wait its whole open timeout and then say only
+    VI_ERROR_RSRC_NFOUND. An ADDRESS with a comma names its own port and goes unchecked. connect
+    replaces socket.create_connection for a test."""
+    parts = resource.split('::')
+    if (len(parts) != 3 or parts[0].upper() != 'TCPIP0' or parts[2].upper() != 'INSTR'
+            or ',' in parts[1]):
+        return
+    try:
+        (connect or socket.create_connection)((parts[1], PORTMAPPER),
+                                              timeout=LAN_TIMEOUT).close()
+    except OSError as e:
+        raise LinkError(f'{resource}: port {PORTMAPPER}, {_why(e)}. {LAN_HINT}') from e
+
+
 def _idn(resource, open_transport):
     """*IDN? as open_scope() asks it: a reply that is not one is drained and asked again."""
     t = open_transport(resource, IDN_TIMEOUT)
@@ -161,7 +187,7 @@ def find_scope(env=None, connect=None, open_transport=None, usb_resources=None):
     forced = env.get('RFSNITCH_SCOPE', '').strip()
     if forced and forced.lower() != 'auto':
         return Found(forced, 'RFSNITCH_SCOPE')
-    tried = []
+    tried, unmatched = [], 0        # unmatched: the replies in tried that no driver matches
     for host in lan_hosts(env):
         try:
             connect((host, PORTMAPPER), timeout=LAN_TIMEOUT).close()
@@ -176,6 +202,7 @@ def find_scope(env=None, connect=None, open_transport=None, usb_resources=None):
             continue
         if driver_for(idn) is None:
             tried.append(f'{resource}: {idn!r}, which no driver matches')
+            unmatched += 1
             continue
         return Found(resource, 'LAN', idn, tried)
     vids = {v for cls in DRIVERS for v in cls.USB_VIDS}
@@ -197,12 +224,16 @@ def find_scope(env=None, connect=None, open_transport=None, usb_resources=None):
             continue
         if driver_for(idn) is None:
             tried.append(f'{r}: {idn!r}, which no driver matches')
+            unmatched += 1
             continue
         found.setdefault(idn, r)                 # one scope listed twice counts once
     if others:
         tried.append('not asked, no driver has their vendor ID: ' + ', '.join(others))
-    if listed == []:
-        tried.append('USB: no USBTMC device of a vendor ID a driver declares')
+    if listed == [] and not problems:
+        ids = ' or '.join(f'{v:04X}' for v in sorted(vids))
+        tried.append(f'USB: no USBTMC device (a USB instrument) of a vendor ID that rfsnitch '
+                     f'knows, {ids}; a scope of another make needs a Python driver of its '
+                     'own, as rfsnitch/scopes/template.py shows')
     if len(found) > 1:
         raise LinkError('more than one scope over USB: '
                         + '; '.join(f'{r} ({i})' for i, r in found.items())
@@ -210,7 +241,15 @@ def find_scope(env=None, connect=None, open_transport=None, usb_resources=None):
     if found:
         idn, r = next(iter(found.items()))
         return Found(r, 'USB', idn, tried)
-    raise LinkError('no scope found: ' + '; '.join(tried) + '. ' + HINT + transports.usb_hint())
+    message = 'no scope found: ' + '; '.join(tried) + '.'
+    if unmatched:
+        known = ', '.join(f'{c.VENDOR} {c.FAMILY}' for c in DRIVERS)
+        message += f' The drivers: {known}. rfsnitch/scopes/template.py shows how to write one.'
+    # only replies that no driver matches: the cable, WinUSB and the udev rule worked
+    if unmatched and unmatched == len(tried):
+        raise LinkError(message)
+    message += ' ' + HINT
+    raise LinkError(message + ('' if transports.LINUX_USB in message else transports.usb_hint()))
 
 
 def main(argv=None):
@@ -228,6 +267,9 @@ def main(argv=None):
     except LinkError as e:
         print(f'findscope: {e}', file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print('stopped')
+        return 130
     for t in f.tried:
         print(f'tried: {t}')
     print(f.line())

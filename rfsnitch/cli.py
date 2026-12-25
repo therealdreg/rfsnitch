@@ -120,6 +120,11 @@ def defaults(p, a, settings):
 def check_save(p, a):
     """Make the --save file now, empty, so that a bad name or a file already there fails before
     any capture."""
+    if not a.save:
+        p.error('--save: a file name')
+    if os.path.basename(a.save) in ('', '.', '..'):
+        p.error(f'--save {a.save}: a folder; add a file name, such as '
+                f'{os.path.join(a.save, "run.npz")}')
     if not a.save.endswith('.npz'):
         a.save += '.npz'
     try:
@@ -151,15 +156,16 @@ class CtrlC:
     """The SIGINT handler of a run: the first Ctrl+C stops it after the capture in progress, the
     second quits as soon as the scope or the chip answers."""
 
-    def __init__(self):
+    def __init__(self, waits_on='the scope or the chip'):
         self.pressed = False
+        self.waits_on = waits_on    # named in the message: what a second Ctrl+C waits for
 
     def __call__(self, signum, frame):
         if self.pressed:
             raise KeyboardInterrupt
         self.pressed = True
-        print('Ctrl+C: stopping after this capture; Ctrl+C again quits as soon as the scope or '
-              'the chip answers', file=sys.stderr, flush=True)
+        print('Ctrl+C: stopping after this capture; Ctrl+C again quits as soon as '
+              f'{self.waits_on} answers', file=sys.stderr, flush=True)
 
     def stopping(self):
         return self.pressed
@@ -168,7 +174,8 @@ class CtrlC:
 def failed(name, e):
     """Print the one-line message of an error and return the exit code, 1."""
     if isinstance(e, ImportError):
-        message = f'{e}: pip install -r requirements.txt'
+        message = (f'{e}: use the venv\'s Python, set up as '
+                   '"Install the Python packages" in the README says')
     else:
         message = str(e)
         if isinstance(e, CaptureError) and message.startswith('no trigger'):

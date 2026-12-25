@@ -53,7 +53,7 @@ import wave
 import numpy as np
 
 from .cli import CtrlC, failed, scope_spec
-from .errors import CaptureError, RfsnitchError
+from .errors import CaptureError, LinkError, RfsnitchError
 from .scopes import open_scope
 from .scopes.base import Settings
 
@@ -61,6 +61,9 @@ DEVIATION = 75e3                # broadcast FM's largest frequency swing
 HALF_CHANNEL = 120e3
 AUDIO_RATE = 48000
 PILOT = 19e3                    # the tone that marks a stereo station
+# pilot_db() under this is noise: in records at 0.02 s to 0.5 s a division, noise alone read up to
+# 13 dB and the 87.8 MHz station of our records 37 dB to 71 dB
+NOISE_DB = 20
 FM_CHANNELS = np.arange(876, 1080) * 1e5   # 87.6 MHz to 107.9 MHz, 100 kHz apart
 STATION_MHZ = (30.0, 300.0)     # --station: ITU band 8, VHF, where FM broadcasting is
 POINTS = 14_000_000
@@ -192,11 +195,14 @@ class Speaker:
             try:
                 with os.fdopen(fd, 'wb') as f:
                     f.write(data)
+                # a session of its own keeps Ctrl+C from the player, as on Windows: aplay
+                # stopped by it can end with code 1, read below as a failure
                 done = subprocess.run([self.player, path], stdout=subprocess.DEVNULL,
-                                      stderr=subprocess.PIPE, check=False)
+                                      stderr=subprocess.PIPE, check=False,
+                                      start_new_session=True)
             finally:
                 os.remove(path)
-            if done.returncode > 0:         # below 0: stopped by a signal, such as Ctrl+C
+            if done.returncode > 0:         # below 0: stopped by a signal
                 why = done.stderr.decode(errors='replace').strip().splitlines()
                 raise OSError(f'{os.path.basename(self.player)} ended with code '
                               f'{done.returncode}' + (f': {why[-1]}' if why else ''))
@@ -233,6 +239,7 @@ class Listener:
         self.error = None
         self.quit = False
         self.done = 0
+        self.noise_said = False
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
 
@@ -295,10 +302,16 @@ class Listener:
                              f'the sample rate, {self.rate / 2e6:g} MHz')
         mpx = demodulate(signal_, srate)
         pcm = audio(mpx, srate, self.a.deemphasis * 1e-6)
+        db = pilot_db(mpx, srate)
         self.done += 1
         print(f'record {self.done}: {self.name}, '
               f'{len(pcm) / AUDIO_RATE * 1e3:.0f} ms of audio, the stereo pilot '
-              f'{pilot_db(mpx, srate):.0f} dB above the rest', flush=True)
+              f'{db:.0f} dB above the rest', flush=True)
+        if db < NOISE_DB and not self.noise_said:
+            self.noise_said = True
+            print(f'parasite_radio: the stereo pilot reads under {NOISE_DB} dB, as noise alone '
+                  'does: is the probe\'s long ground lead hanging, and is the station strong where '
+                  'you are? A mono station has no pilot', file=sys.stderr, flush=True)
         speaker = self.speaker
         if speaker:
             speaker.wait()
@@ -332,28 +345,35 @@ def main(argv=None):
                    help='stop after N records (default 0: until Ctrl+C)')
     p.add_argument('--wav', metavar='FILE', help='also write all the audio to this WAV file')
     p.add_argument('--silent', action='store_true', help='play nothing')
-    p.add_argument('--deemphasis', type=int, choices=(50, 75), default=50, metavar='US',
-                   help='the pre-emphasis time constant in microseconds: 50 in Europe (the '
-                        'default), 75 in the United States')
+    p.add_argument('--deemphasis', type=int, choices=(50, 75), default=50, metavar='MICROSECONDS',
+                   help='the pre-emphasis time constant in microseconds: 50 (the default), as '
+                        'in Europe, or 75, as in the United States')
     a = p.parse_args(argv)
     for name in ('volts_per_div', 'time_per_div'):
         value = getattr(a, name)
         if not (value > 0 and math.isfinite(value)):
             p.error(f'--{name.replace("_", "-")}: a number more than 0')
+    # pilot_db() looks within 50 Hz of 19 kHz: a record of 14 ms or more has a bin there
+    if a.time_per_div < 0.001:
+        p.error('--time-per-div: 0.001 or more, for pieces of 14 ms or longer')
     if a.records < 0:
         p.error('--records: 0 or more')
+    if a.wav == '':
+        p.error('--wav: a file name')
     if a.station is not None and not STATION_MHZ[0] <= a.station <= STATION_MHZ[1]:
         p.error(f'--station: the station\'s frequency in MHz, {STATION_MHZ[0]:g} to '
                 f'{STATION_MHZ[1]:g}, such as 87.8')
     station = None if a.station is None else a.station * 1e6
-    ctrl_c = CtrlC()
+    ctrl_c = CtrlC('the scope')
     old_handler = signal.signal(signal.SIGINT, ctrl_c)
     speaker = None if a.silent else Speaker()
     if speaker and not speaker.works:
-        print('parasite_radio: no player found (aplay or afplay): use --wav', file=sys.stderr)
+        print('parasite_radio: no player found, aplay or afplay (on Linux aplay comes with '
+              'alsa-utils): ' + (f'the sound goes only to {a.wav}' if a.wav else
+                                 'add --wav FILE to keep the sound'), file=sys.stderr)
         speaker = None
     scope = out = listener = None
-    cut = False                         # a second Ctrl+C: a read may have been cut short
+    cut = False                         # a read cut by a second Ctrl+C, or a link that failed
     try:
         scope = open_scope(scope_spec(a.scope))
         scope.configure(settings_for(a))
@@ -374,6 +394,12 @@ def main(argv=None):
         try:
             record = 14 * a.time_per_div
             taken = 0
+            if getattr(scope.transport, 'is_usb', False):
+                # 14,000,000 samples came in over USB in 19 s, over the LAN in 2.4 s
+                share = min(rate * record, POINTS) / POINTS
+                print(f'over USB each record of {record:g} s takes about {19 * share:.0f} s to '
+                      f'come in; over the LAN it takes about {2.4 * share:.1f} s, set up as '
+                      '"Let Python reach the oscilloscope" in the README says', flush=True)
             while not ctrl_c.stopping() and (a.records == 0 or taken < a.records):
                 scope.arm(timeout=record + 2.0)
                 scope.wait(2 * record + 5.0)
@@ -395,15 +421,24 @@ def main(argv=None):
         print(f'parasite_radio: {e}{hint}', file=sys.stderr)
         return 1
     except (ImportError, RfsnitchError, ValueError, OSError) as e:
+        # a write on a VXI-11 link that died, the scope off or its LAN cable out, waits 21 s
+        cut = isinstance(e, LinkError)
         return failed('parasite_radio', e)
     finally:
         if listener is not None:
             listener.stop()             # nothing is written to out after this
         if scope is not None:
-            if not cut:                 # after a cut read, close only, as spa.py does
-                with contextlib.suppress(RfsnitchError):
-                    scope.write('TRMD AUTO')
-            scope.close()
+            # a dead VXI-11 link takes 5 s to close: Ctrl+C meanwhile gives no traceback
+            with contextlib.suppress(KeyboardInterrupt):
+                if not cut:             # after a cut read or a failed link, close only
+                    with contextlib.suppress(RfsnitchError):
+                        scope.write('TRMD AUTO')
+                scope.close()
         if out is not None:
             out.close()
+        if speaker is not None and sys.platform != 'win32':
+            # the player is in a session of its own, so Ctrl+C does not stop it: wait until the
+            # piece in progress ends and its temporary file is gone; one more Ctrl+C stops waiting
+            with contextlib.suppress(KeyboardInterrupt):
+                speaker.wait()
         signal.signal(signal.SIGINT, old_handler)

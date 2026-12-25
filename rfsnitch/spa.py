@@ -36,10 +36,19 @@ the M captures of each attempt are averaged and high-passed, and low-passed too 
 A candidate's score adds up how far its mean trace is from the reference's over 8 us: from the
 trigger on at the first position, and at the next ones from where the previous position's
 character left its reference. The best score is taken when it stands out by more than 5 standard
-deviations of the other 35; when none does, M doubles. It ends when the target answers OK.
+deviations of the other 35, and again by as much on new captures of it and of the reference,
+where it must also lead the other 35 scored on that new reference by more than 2: one capture
+with a burst of noise can lift a wrong candidate once, seldom twice. When no candidate passes, M
+doubles. A wrong character can still pass both, and then the chip stops at it in every attempt
+of the next position, where only noise can win: when a position has doubled M twice with no
+winner, the character before it is dropped and its position tried again with that M, at most
+once for each character taken. The last character is taken when the target answers OK to it.
 
 The functions before Spa need no scope or target, so they work on saved traces too.
 """
+if __name__ == '__main__':          # run as a file of this folder, where its imports cannot work
+    raise SystemExit('spa: run the spa.py in the folder above this one, the folder with '
+                     'requirements.txt')
 import argparse
 import contextlib
 import os
@@ -61,7 +70,11 @@ from .traces import Aligner, tick_width
 ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789'
 REFERENCE = '~'
 THRESHOLD = 5.0
+LEAD = 2.0                  # sigma: on the new captures, the least the winner must lead the
+                            # other 35 by when they are scored on the new reference too
 MAX_AVERAGES = 256
+RETEST = 4                  # a position with no winner at RETEST times the M it began with tries
+                            # the position before again
 SCORE_WINDOW = 8e-6         # seconds: the difference lasts about 6 us after the departure
 # 28 us of trace at 500 MSa/s, the trigger 2 divisions from the left edge
 SETTINGS = Settings(channel=1, coupling='DC', impedance=1e6, bandwidth_limit=20e6, probe=1.0,
@@ -87,16 +100,20 @@ def scores(means, ref, start, stop):
     return np.abs(np.asarray(means, float) - ref)[:, start:stop].sum(axis=1)
 
 
+def stands_above(score, others):
+    """By how many standard deviations of `others` (ddof 1) the score stands above their mean: inf
+    when the others are all equal and it is above them, 0 when it is not above them."""
+    o = np.asarray(others, float)
+    spread, excess = float(o.std(ddof=1)), float(score - o.mean())
+    return excess / spread if spread > 0 else (float('inf') if excess > 0 else 0.0)
+
+
 def stand_out(scores):
     """The index of the highest score, and by how many standard deviations of the others (ddof 1)
-    it stands above their mean: inf when the others are all equal and it is above them, 0 when
-    it is not above them."""
+    it stands above their mean (stands_above())."""
     s = np.asarray(scores, float)
     best = int(np.argmax(s))
-    others = np.delete(s, best)
-    spread, excess = float(others.std(ddof=1)), float(s[best] - others.mean())
-    z = excess / spread if spread > 0 else (float('inf') if excess > 0 else 0.0)
-    return best, z
+    return best, stands_above(s[best], np.delete(s, best))
 
 
 @dataclass
@@ -108,6 +125,7 @@ class Position:
     departs: int                # where the chosen trace leaves the reference; None: not found
     reference: np.ndarray       # its mean trace, volts
     candidates: np.ndarray      # the 36 mean traces in ALPHABET's order, volts
+    again: float = float('nan')  # the winner's sigma on new captures; nan when the target said OK
 
 
 class Spa(Aligner):
@@ -142,19 +160,30 @@ class Spa(Aligner):
         capture_traces(self.scope, fire, m, self.timeout, resync=self.target.resync,
                        note=self.note, settled=settled, stopping=self.stopping, check=check)
         if clipped:
-            self.note(f'warning: {clipped} samples clipped with {text!r}: a larger volts per '
-                      'division leaves room')
+            self.note(f'warning: {clipped} {"sample" if clipped == 1 else "samples"} clipped '
+                      f'with {text!r}: a larger volts per division leaves room')
         return self.clean(total / m), answers[-1]
+
+    def about(self, n, began):
+        """About how long n captures take, at the pace of the run since `began`."""
+        eta = n * (time.perf_counter() - began) / self.captures
+        return f'{eta:.0f} s' if eta < 120 else f'{eta / 60:.0f} min'
 
     def run(self, on_position=None):
         """Find the password. Returns it and its Positions; on_position(positions), when given,
-        is called after each position."""
+        is called after each position is found or taken back."""
         found, m, positions = '', self.averages, []
+        m0 = m                              # the M this position began with
+        tested = set()                      # (position, character): taken back once already
         settled = False                     # the first capture after the settings goes
         began = time.perf_counter()
         while len(found) < MAX_LENGTH:
             t0 = time.perf_counter()
+            k = len(found)
             ref, _ = self.mean_trace(found + REFERENCE, m, settled)
+            if not settled and m > 1:       # --averages: how long the first position takes
+                n = (len(ALPHABET) + 1) * m
+                self.note(f'position 0 with M = {m}: {n} captures, about {self.about(n, began)}')
             settled = True
             if not positions:
                 start = max(0, round(self.trigger_index))
@@ -168,33 +197,73 @@ class Spa(Aligner):
                 v, answer = self.mean_trace(found + c, m)
                 means.append(v)
                 answers.append(answer)
-            best, z = stand_out(scores(means, ref, start, stop))
-            self.note(f'position {len(found)}: {ALPHABET[best]!r} at {z:.1f} sigma, M = {m}, '
-                      f'{time.perf_counter() - t0:.0f} s')
-            if not z > THRESHOLD:
-                if 2 * m > MAX_AVERAGES:
-                    raise CaptureError(f'no character stands out at position {len(found)}, even '
-                                       f'with M = {m}')
-                m *= 2
-                n = (len(ALPHABET) + 1) * m
-                eta = n * (time.perf_counter() - began) / self.captures
-                eta = f'{eta:.0f} s' if eta < 120 else f'{eta / 60:.0f} min'
-                self.note(f'no character stands out at position {len(found)}: again with M = {m}, '
-                          f'{n} captures, about {eta}')
-                continue
+            s = scores(means, ref, start, stop)
+            best, z = stand_out(s)
+            again = float('nan')
+            if 'OK' in answers:             # the target took the whole password: no doubt left
+                best = answers.index('OK')
+                z = stands_above(s[best], np.delete(s, best))
+                self.note(f'position {k}: {ALPHABET[best]!r}, and the target answered OK, M = {m}, '
+                          f'{time.perf_counter() - t0:.0f} s')
+            else:
+                if z > THRESHOLD:
+                    # one capture with a burst of noise can lift a wrong candidate once: the
+                    # winner has to stand out again on new captures of it and of the reference.
+                    # A burst in the new reference lifts the winner's new score too, so it must
+                    # also lead the other 35 scored on that reference, which the burst lifts alike
+                    ref2, _ = self.mean_trace(found + REFERENCE, m)
+                    win2, _ = self.mean_trace(found + ALPHABET[best], m)
+                    new = scores([win2] + means[:best] + means[best + 1:], ref2, start, stop)
+                    again = stands_above(new[0], np.delete(s, best))
+                    lead = stands_above(new[0], new[1:])
+                    if not lead > LEAD:
+                        again = lead
+                    self.note(f'position {k}: {ALPHABET[best]!r} at {z:.1f} sigma and {again:.1f} '
+                              f'on new captures, M = {m}, {time.perf_counter() - t0:.0f} s')
+                else:
+                    self.note(f'position {k}: {ALPHABET[best]!r} at {z:.1f} sigma, M = {m}, '
+                              f'{time.perf_counter() - t0:.0f} s')
+                if not again > THRESHOLD:   # nan too: no winner at this M
+                    if positions and (k - 1, found[-1]) not in tested and m >= RETEST * m0:
+                        tested.add((k - 1, found[-1]))
+                        last = positions.pop()
+                        found, m0 = found[:-1], m
+                        self.note(f'no character stands out at position {k}: position {k - 1} '
+                                  f'again with M = {m}, in case {last.chosen!r} was a lucky '
+                                  'wrong one')
+                        n = (len(ALPHABET) + 1) * m
+                        self.note(f'position {k - 1} with M = {m}: {n} captures, about '
+                                  f'{self.about(n, began)}')
+                        if on_position:     # the --save file drops it too
+                            on_position(positions)
+                        continue
+                    if 2 * m > MAX_AVERAGES:
+                        hint = ('' if self.low_passed or self.raw
+                                else ' With a probe, add --low-pass.')
+                        raise CaptureError(f'no character stands out at position {k}, even with '
+                                           f'M = {m}: is the pickup, the probe or the cable on the '
+                                           "board, any amplifier powered, and the probe's switch "
+                                           f'at 10X?{hint}')
+                    m *= 2
+                    n = (len(ALPHABET) + 1) * m
+                    self.note(f'no character stands out at position {k}: again with M = {m}, '
+                              f'{n} captures, about {self.about(n, began)}')
+                    continue
             others = [x[start:] for i, x in enumerate(means) if i != best]
             where = departs(means[best][start:], ref[start:], others,
                             tick_width(self.sample_interval))
             positions.append(Position(ALPHABET[best], z, m, start,
                                       None if where is None else where + start, ref,
-                                      np.array(means)))
+                                      np.array(means), again))
             found += ALPHABET[best]
+            m0 = m
             if on_position:
                 on_position(positions)
             if answers[best] == 'OK':
                 return found, positions
-        raise CaptureError(f'the target did not answer OK after {MAX_LENGTH} characters: this '
-                           f'tool reads passwords of up to {MAX_LENGTH} characters')
+        raise CaptureError(f'the target did not answer OK to {found!r}: one of its characters is '
+                           f'wrong, or the password is longer (this tool reads passwords of up to '
+                           f'{MAX_LENGTH} characters)')
 
 
 def save(path, spa, positions, settings):
@@ -202,9 +271,10 @@ def save(path, spa, positions, settings):
     alphabet, sample_rate (samples per second), trigger_index, volts_per_div, offset (volts),
     coupling and probe (the probe factor), aligned and high_passed (False with --raw),
     low_passed (True with --low-pass), lags (the samples each capture after the first moved to
-    line up with it) and, one entry per position, chosen, z, averages, start, departs (-1 where
-    not found), reference (the reference attempt's mean trace, volts) and candidates (the 36 mean
-    traces in alphabet's order, volts)."""
+    line up with it) and, one entry per position, chosen, z, again (the winner's sigma on new
+    captures, nan where the target answered OK), averages, start, departs (-1 where not found),
+    reference (the reference attempt's mean trace, volts) and candidates (the 36 mean traces in
+    alphabet's order, volts)."""
     write_npz(path, password=''.join(p.chosen for p in positions), alphabet=ALPHABET,
               sample_rate=float(round(1.0 / spa.sample_interval)),
               trigger_index=spa.trigger_index, volts_per_div=settings.volts_per_div,
@@ -213,6 +283,7 @@ def save(path, spa, positions, settings):
               lags=np.array(spa.lags, float),
               chosen=np.array([p.chosen for p in positions]),
               z=np.array([p.z for p in positions]),
+              again=np.array([p.again for p in positions]),
               averages=np.array([p.averages for p in positions]),
               start=np.array([p.start for p in positions]),
               departs=np.array([-1 if p.departs is None else p.departs for p in positions]),
@@ -241,9 +312,9 @@ def main(argv=None):
     if a.raw and a.low_pass:
         p.error('--raw and --low-pass: one or the other')
     first = defaults(p, a, SETTINGS)
-    if a.save:
+    if a.save is not None:
         check_save(p, a)
-    ctrl_c, saved = CtrlC(), []
+    ctrl_c, saved, error = CtrlC(), [], None
     old_handler = signal.signal(signal.SIGINT, ctrl_c)
     scope = target = spa = None
     try:
@@ -275,10 +346,10 @@ def main(argv=None):
         print('stopped')
         return 130
     except (ImportError, RfsnitchError, ValueError, OSError) as e:
-        return failed('spa', e)
+        error = e                           # its message goes last, after the lines below
     finally:
         if spa is not None and spa.lags:
-            print(spa.moved())
+            print(spa.moved(), flush=True)
         if target is not None:
             target.close()
         if scope is not None:
@@ -287,3 +358,4 @@ def main(argv=None):
             with contextlib.suppress(OSError):
                 os.remove(a.save)           # the empty file made above
         signal.signal(signal.SIGINT, old_handler)
+    return failed('spa', error)

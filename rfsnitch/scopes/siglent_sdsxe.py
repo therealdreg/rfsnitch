@@ -25,7 +25,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-"""Siglent SDS1000X-E, with the commands of Siglent's X-E programming guide.
+"""Siglent SDS1000X-E, with the commands of the Digital Oscilloscopes Programming Guide EN02E.
 
 What this driver does because of how these scopes behave, as measured on an SDS1202X-E with
 firmware 1.3.28:
@@ -41,7 +41,7 @@ firmware 1.3.28:
 - C1:WF? DAT2 replies DAT2,#9, nine digits with the length, the data, then 0A 0A.
 - The codes stop at -125 and +124: a sample there is clipped.
 - Volts are codes * VDIV / 25 - OFST. The record is 14 divisions, with the trigger in its middle
-  when TRDL is 0, and a positive TRDL moves the trigger towards the end of the record, so the
+  when TRDL is 0, and a positive TRDL moves the trigger toward the end of the record, so the
   driver sends TRDL as minus Settings.trigger_delay.
 """
 import re
@@ -103,8 +103,10 @@ class SiglentSDSXE(Scope):
 
     def _source(self, s):
         src = {'EXT': 'EX'}.get(s.trigger_source.upper(), s.trigger_source.upper())
-        if src not in [f'C{c}' for c in range(1, self.channels + 1)] + ['EX']:
-            raise SetupError(f'trigger source {s.trigger_source!r}: C1 to C{self.channels} or EXT')
+        ext = ['EX'] if self.channels == 2 else []
+        if src not in [f'C{c}' for c in range(1, self.channels + 1)] + ext:
+            why = ' or EXT' if ext else f'; the {self.identity.model} has no EXT input'
+            raise SetupError(f'trigger source {s.trigger_source!r}: C1 to C{self.channels}{why}')
         return src
 
     def _commands(self, s):

@@ -34,6 +34,11 @@ SOFTWARE.
    cache, that changes no timing; on a CPU with a data cache it can. */
 #include "aes128.h"
 
+/* Older compilers ignore the unroll pragmas below, and the timing changes. */
+#if __GNUC__ < 8
+#error "Build with avr-gcc 8 or newer"
+#endif
+
 /* SBOX() of FIPS 197-upd1, Table 4 (Figure 7 in the 2001 edition). */
 static const uint8_t sbox[256] = {
     0x63, 0x7c, 0x77, 0x7b, 0xf2, 0x6b, 0x6f, 0xc5, 0x30, 0x01, 0x67, 0x2b, 0xfe, 0xd7, 0xab, 0x76,

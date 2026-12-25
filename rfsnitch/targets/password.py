@@ -37,7 +37,7 @@ lines such as "jd" from erasing flash.
 import time
 
 from ..errors import LinkError
-from .serial_target import SerialTarget
+from .serial_target import RESTARTED, SerialTarget
 
 MAX_LENGTH = 16             # the firmware takes passwords of 2 to 16 characters
 
@@ -45,6 +45,7 @@ MAX_LENGTH = 16             # the firmware takes passwords of 2 to 16 characters
 class PasswordTarget(SerialTarget):
     BANNER = b'password'
     PROMPT = b'pw: '
+    FIRMWARE = 'the password firmware'
 
     def attempt(self, text):
         """Send one attempt and return the answer, 'OK' or 'FAIL'."""
@@ -53,11 +54,13 @@ class PasswordTarget(SerialTarget):
         self.write(b'\r' + text.encode('ascii') + b'\n')
         got = self.read_until(self.PROMPT)
         if self.BANNER in got:
-            raise LinkError(f'the target restarted: after {text!r} it sent {got[-40:]!r}')
+            raise LinkError(f'the target restarted: after {text!r} it sent {got[-40:]!r}'
+                            + RESTARTED)
         if not got.endswith(self.PROMPT):
             raise LinkError(f'the target did not answer {text!r} with its prompt "pw: " (it '
-                            f'sent {got[-40:]!r}): is the password firmware on the chip, and is '
-                            'this its port?')
+                            f"sent {got[-40:]!r}): does the wire from the adapter's TX reach the "
+                            "chip's RX, is the password firmware on the chip, and is this its "
+                            'port?')
         lines = got[:-len(self.PROMPT)].split()
         answer = lines[-1].decode('ascii', 'replace') if lines else ''
         if answer not in ('OK', 'FAIL'):

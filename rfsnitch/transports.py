@@ -44,12 +44,18 @@ import time
 from .errors import BlockError, LinkError, NotSupported
 
 CHUNK = 1 << 20
-PIP = 'pip install -r requirements.txt'
+# how long reopen() tries: our X-E's USB dropped in a run and was back within 10 s
+REOPEN_SECONDS = 15
+PIP = 'use the venv\'s Python, set up as "Install the Python packages" in the README says'
 # f4ec and f4ed are Siglent's two USB vendor IDs
 LINUX_USB = ('On Linux, opening the scope over USB as a normal user needs a udev rule: put '
              'SUBSYSTEM=="usb", ATTR{idVendor}=="f4ec", MODE="0666" and the same line with f4ed '
-             'in /etc/udev/rules.d/50-siglent.rules, run sudo udevadm control --reload-rules, '
+             'in /etc/udev/rules.d/60-siglent.rules, run sudo udevadm control --reload-rules, '
              'and plug the scope in again.')
+LAN = ('Is the scope on, with its LAN cable in the router this PC is on, and is that the address '
+       'it shows? "Let Python reach the oscilloscope" in the README says where to find it.')
+# seconds to open, as in findscope.py: pyvisa-py waits them all when nothing answers on the LAN
+OPEN_TIMEOUT = 5.0
 
 
 def usb_hint():
@@ -100,13 +106,14 @@ class VisaTransport:
 
     def open(self):
         try:
-            inst = self.rm.open_resource(self.resource, open_timeout=int(self.timeout * 1000))
+            inst = self.rm.open_resource(self.resource,
+                                         open_timeout=int(min(self.timeout, OPEN_TIMEOUT) * 1000))
             inst.timeout = int(self.timeout * 1000)
             inst.chunk_size = CHUNK
             inst.write_termination = '\n'
             inst.read_termination = None
         except Exception as e:
-            hint = usb_hint() if self.is_usb else ''
+            hint = usb_hint() if self.is_usb else ' ' + LAN
             raise LinkError(f'open {self.resource}: {type(e).__name__}: {e}{hint}') from e
         self.inst = inst
 
@@ -119,9 +126,26 @@ class VisaTransport:
             self.inst = None
 
     def reopen(self):
+        """close(), then open() 2 s after each failure until REOPEN_SECONDS have passed; on the
+        LAN an open where nothing answers waits OPEN_TIMEOUT. A scope that does not come back
+        gets its cable named: the link worked before, so the udev rule would not help."""
+        start = time.monotonic()
         self.close()
-        time.sleep(2)
-        self.open()
+        end = time.monotonic() + REOPEN_SECONDS
+        while True:
+            time.sleep(2)
+            try:
+                return self.open()
+            except LinkError as e:
+                if time.monotonic() < end:
+                    continue
+                cause = e.__cause__ or e
+                link = 'USB' if self.is_usb else 'LAN'
+                raise LinkError(f'the scope stopped answering, and {self.resource} did not open '
+                                f'again in {time.monotonic() - start:.0f} s '
+                                f'({type(cause).__name__}: {cause}): '
+                                f'check that the scope is on and its {link} cable plugged in, '
+                                'then run the command again') from cause
 
     def write(self, cmd):
         try:
@@ -191,6 +215,8 @@ class VisaTransport:
         return got
 
     def clear(self):
+        if self.is_usb:
+            return 'no device clear over USB'  # pyvisa-py 0.8.1 has none
         try:
             self.inst.clear()
             return 'device clear done'

@@ -38,7 +38,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 try:
     from rfsnitch.radio import main
 except ImportError as e:
-    sys.exit(f'parasite_radio: {e}: pip install -r requirements.txt')
+    sys.exit(f'parasite_radio: {e}: use the venv\'s Python, set up as '
+             '"Install the Python packages" in the README says')
 
 if __name__ == '__main__':
     sys.exit(main())

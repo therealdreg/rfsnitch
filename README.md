@@ -1,18 +1,26 @@
 # rfsnitch
 
-rfsnitch shows how to read a secret from the power a microcontroller uses. A small resistor in the
-chip's supply turns its current into a voltage, and an oscilloscope records it. The lessons do that
-on the simplest bench: a Notduino built from NewAE's kit as it ships [1], an oscilloscope and two
-passive probes, one at 10X on the chip's end of that resistor and one for the trigger. The parts
-after them build on it: our pickup, a small transformer that passes the changes of that voltage to
-an amplifier, a faster clock, a differential probe and real boards. Everything here is for learning,
-one step at a time, with real measurements.
+rfsnitch teaches side-channel power analysis from scratch, with RF transformers. You need no
+background in electronics, but you will solder a kit.
+
+A chip's current rises and falls with what it computes, secrets included. A small resistor in its
+supply turns that current into a voltage, and a small RF transformer across the resistor passes the
+fast part of that voltage to an oscilloscope, straight or through an amplifier. The oscilloscope
+records it as traces, and from the traces we pull a password and an AES key out of a
+microcontroller. RF means radio frequency: these transformers are made for radio signals, which
+change fast, as the chip's current does. The transformer is the snitch in our name.
+
+The lessons start with a plain 10X oscilloscope probe on NewAE's Notduino kit [1], so you learn the
+attacks before the pickup. Then you build the pickup, a Mini-Circuits T1-1T-X65+ and a capacitor,
+and run the same attacks through it. Later parts try a faster clock and a differential probe. Real
+boards, more transformers and RF probes of our own will follow.
 
 Some of the ideas come from NewAE's ChipWhisperer project: our target board is their CW304 Notduino
-[1], their password bypass lab [2] attacks a password check like ours, their CPA lab [3] attacks
-AES firmware as our CPA lesson does, and we count the place of the right key guess as their
-analyzer does [4]. The code and the firmware source here are our own, under the MIT license; the
-.hex files also hold AVR-LibC's start-up and watchdog code, under its own license.
+[1], their password bypass lab [2] attacks a password check like ours, their CPA lab [3] attacks AES
+firmware as our CPA lesson does, and we count the place of the right key guess as their analyzer
+does [4]. The code and the firmware source here are our own, under the MIT license; the .hex files
+also hold AVR-LibC's start-up and watchdog code, under its own license. "Prior work, and what
+rfsnitch adds" says what came before us and what is new here.
 
 ## Words you will meet
 
@@ -38,26 +46,29 @@ These come up all through the lessons:
   ours uses channel 1. Its bandwidth limit is a filter that weakens what is faster than a set
   frequency, such as 20 MHz. One recording is a capture, and the line it draws is a trace: a
   power trace when it follows a chip's current.
+- Noise is the random wiggle that every circuit adds to a voltage, and radio picked up by the wires
+  adds more: no two captures of the same thing come out alike.
 - A probe takes a point of the board to an input of the oscilloscope. Ours have a switch: at 10X the
   probe divides the voltage by 10 on its way, and at 1X it passes the voltage as it is. A passive
   probe, like ours, has no amplifier inside.
 - A multimeter measures the voltage between its two leads, or, on its ohms range, the resistance
   between them.
 - A header is a row of metal pins on a board. A jumper is a small plastic cap that joins two pins.
-  Jumper wires are short wires with a socket at each end, which fit on such pins. A test point is a
-  hole in the board where you solder a loop for a probe's hook to hold.
+  Closing a jumper means putting it on its two pins, and opening it means taking it off. Jumper
+  wires are short wires with a socket at each end, which fit on such pins. A test point is a hole
+  in the board where you solder a loop for a probe's hook to hold.
 - The Notduino's parts carry names printed next to them on the board: R1 is a resistor, JP2 a
   header, T.VCC a test point. The schematic in "The board" shows how they connect.
 - A USB-serial adapter lets the PC talk to the chip through a serial port, one bit after another:
   its TX pin sends and its RX pin receives.
 - A coax cable is a wire inside a round shield. SMA and BNC are round connectors for it: SMA is
   small and screws on, and each input of the oscilloscope is a BNC. A 50 Ω terminator is a small
-  plug that puts 50 Ω across an input: the amplifier of our pickup needs one ("The amplifier and the
-  50 Ω load"), a passive probe does not.
+  plug that puts 50 Ω across an input: our pickup needs one, with its amplifier ("The amplifier and
+  the 50 Ω load") or without ("The pickup with no amplifier"), and a passive probe does not.
 - Decibels (dB) measure a ratio: 20 dB is 10 times in voltage, and 60 dB is 1,000 times.
 - A bit is a 0 or a 1, and a byte is 8 bits. Hexadecimal writes numbers with 16 digits, 0 to 9 and a
-  to f, each worth 4 bits, so two of them write one byte. 0x marks a number written that way: 0x64
-  is 100 (6 × 16 + 4).
+  to f, also written A to F, each worth 4 bits, so two of them write one byte. 0x marks a number
+  written that way: 0x64 is 100 (6 × 16 + 4).
 
 ## How it works
 
@@ -96,8 +107,8 @@ whose predictions rise and fall with the current.
 
 ### From the current to the screen
 
-These parts turn the chip's current into a voltage and carry its changes to the oscilloscope, joined
-as the drawing shows. It is the bench of the lessons:
+These parts turn the chip's current into a voltage and carry its changes to the screen, joined as
+the drawing shows. It is the bench of the lessons:
 
 ![The probe on T.VCC and the trigger probe, drawn](docs/img/setup_probe.png)
 
@@ -107,9 +118,9 @@ An oscilloscope measures voltage, so the current has to become a voltage first. 
 that: the voltage across it, between its two ends, is the current through it times its resistance, V
 = I × R (Ohm's law). On the Notduino the shunt is R1, a 51 Ω resistor in the wire that feeds the
 chip's VCC pin, so the current the chip takes through that pin goes through the shunt, and a steady
-extra milliampere makes 51 mV more across it. The chip then gets a little less than 3.3 V, so the
-shunt must stay small. The shunt is the part that senses the current: everything between it and the
-oscilloscope only carries the changes of its voltage. Water in a pipe gives the same picture:
+extra milliampere makes 51 mV more across it. The chip then gets a little less than 3.3 V, and less
+with a larger shunt. The shunt is the part that senses the current: everything between it and the
+screen only carries the changes of its voltage. Water in a pipe gives the same picture:
 
 ![A shunt and Ohm's law, next to water in a narrow pipe](docs/img/concept_shunt.png)
 
@@ -130,8 +141,8 @@ probe, is a capacitor in its input:
 
 ![What a capacitor in series lets through](docs/img/concept_ac.png)
 
-A capacitor's size is in farads: 1 µF is a thousand nF, and 1 nF is a thousand pF. On our benches,
-capacitors also do these jobs:
+A capacitor's size, its capacitance, is in farads: 1 µF is a thousand nF, and 1 nF is a thousand pF.
+On our benches, capacitors also do these jobs:
 
 - An optional 100 nF from the USB-serial adapter's DTR pin, which the PC can switch, to the chip's
   RESET pin, which restarts the chip, passes only DTR's change: when the PC turns DTR on, RESET gets
@@ -155,7 +166,7 @@ encrypt, and both read the chip's answers. They are the programs of the two less
 The oscilloscope records each sample as a whole number, a code, and its codes cover only a window of
 voltages: the volts per division sets how tall the window is, and the offset where it sits (a
 positive offset moves the window down and the trace up on the screen). On our SDS1202X-E the window
-is about 10 divisions tall, a little taller than the screen's 8 divisions [10], so a trace that
+is about 10 divisions tall [10], a little taller than the screen's 8 divisions [11], so a trace that
 stays on the screen is inside it. A sample past the window gets the code at its edge, so a trace
 that goes past it comes out clipped, flat where its peaks were, and those peaks are lost; the flat
 parts sit past the screen's edges, out of sight. spa.py and cpa.py move the offset so that the
@@ -177,13 +188,13 @@ can join that point to GND through the oscilloscope: a short circuit.
 ### Every ground clip is the same wire
 
 Each input of the oscilloscope (channel 1, channel 2 and EXT) is a BNC socket: a contact in the
-middle for the signal, and a metal ring round it. Inside, a metal frame joins every ring. The mains
+middle for the signal, and a metal ring around it. Inside, a metal frame joins every ring. The mains
 cable, the cable to the wall socket, has an earth wire that joins that frame to the socket's earth
-contact, and through the building's wiring to earth [10]. On a probe, every metal part you can
+contact, and through the building's wiring to earth [11]. On a probe, every metal part you can
 touch, except its tip and the pin inside its plug, is joined to the ring of its plug, its ground
-clip too [11]. So on ours every ground clip is the same wire, the oscilloscope's ground, whatever
+clip too [12]. So on ours every ground clip is the same wire, the oscilloscope's ground, whatever
 input its probe is in, and so is the shield of every coax cable on an input. Most oscilloscopes are
-built this way; the few made to float away from earth say so in their manual [11].
+built this way; the few made to float away from earth say so in their manual [12].
 
 The board's GND is a different wire until something joins the two. On the bench of the lessons both
 probes' ground clips and the USB cables do: the clips sit on the board's GND, and the oscilloscope
@@ -194,8 +205,8 @@ and the serial adapter, which powers the board, both go to the PC by USB.
 ### A ground clip on anything but GND makes a short circuit
 
 Two ground clips on two points at different voltages join those points through the oscilloscope, and
-a current flows through it [12]. That is a short circuit: a path that holds back almost no current,
-so a large current can flow, and it can damage the board or the probe [12].
+a current flows through it [13]. That is a short circuit: a path that holds back almost no current,
+so a large current can flow, and it can damage the board or the probe [13].
 
 One clip alone makes the same short when the board's GND already reaches the oscilloscope's ground,
 as it does on our bench. So never put one probe across the shunt, its tip on one end and its clip on
@@ -212,37 +223,36 @@ part on 16 MHz.
 ### Never cut the earth off
 
 Some people cut the oscilloscope's earth off, so that its ground no longer joins earth and its clip
-can go anywhere [11]. Do not do it. The oscilloscope's ground, with every ring, every metal part and
+can go anywhere [12]. Do not do it. The oscilloscope's ground, with every ring, every metal part and
 every ground clip, then takes the voltage of whatever the clip touches, measured against earth. On a
-circuit fed from the mains that can be hundreds of volts [11]: if you touch that metal while you
+circuit fed from the mains that can be hundreds of volts [12]: if you touch that metal while you
 touch anything joined to earth, such as another instrument's metal, a current goes through you, "a
-dangerous or deadly shock hazard" [11]. With the earth cut off, the oscilloscope's USB cable still
+dangerous or deadly shock hazard" [12]. With the earth cut off, the oscilloscope's USB cable still
 joins its ground to the PC's: a laptop on its battery then takes the clip's voltage too, on its
 metal and its ports, and a desktop PC with an earthed plug, joined to earth by its mains cable,
 joins the clip's point to earth through the USB cable, a short circuit. Plug the oscilloscope into a
-socket with an earth contact, as its manual asks [10]. A power strip or plug adapter with no earth
-contact cuts the earth off as a cut wire does [10]. Most earthed plugs carry the earth as a third
+socket with an earth contact, as its manual asks [11]. A power strip or plug adapter with no earth
+contact cuts the earth off as a cut wire does [11]. Most earthed plugs carry the earth as a third
 pin or as metal strips on their sides, but a contact you can see does not prove that the socket's
 earth is wired: a plug-in socket tester shows it.
 
-![With the earth cut off, the oscilloscope's metal takes the clip's voltage](docs/img/ground_no_earth.png)
+![With no earth, the oscilloscope's metal takes the clip's voltage](docs/img/ground_no_earth.png)
 
 ### Across the shunt with two probes and Math
 
 With two probes you can see the voltage across the shunt: both clips on GND, one tip on each end,
-and the oscilloscope's Math function subtracts channel 2 from channel 1, point by point [10]. That
-works for slow signals far above the noise [11], but the chip's changes are fast and small.
+and the oscilloscope's Math function subtracts channel 2 from channel 1, point by point [11]. That
+works for slow signals far above the noise [12], but the chip's changes are fast and small.
 
 A movement shared by both ends of the shunt is the common mode, such as the supply moving each time
 an LED on it blinks ("Noise on purpose: the LED"). Math takes it out only as far as the two probes
 and the two channels match: if channel 1 reads 1 % higher than channel 2, 1 % of the common mode
 stays. They never match exactly, in gain or in delay, and the faster the common mode changes, the
-more of it stays [11].
+more of it stays [12].
 
-The lessons measure with one probe, on the chip's end of the shunt against GND, on a board whose
-capacitors keep the supply's end of the shunt nearly still ("The board"). Our pickup and a
-differential probe, later, read across the shunt with no ground clip on it ("A differential probe,
-and the pickup").
+The lessons measure with one probe, on the chip's end of R1 against GND, on a board whose capacitors
+keep R1's supply end nearly still ("The board"). Our pickup and a differential probe, later, read
+across the shunt with no ground clip on it ("A differential probe, and the pickup").
 
 ![Across the shunt with two probes and Math](docs/img/ground_math.png)
 
@@ -250,73 +260,80 @@ and the pickup").
 
 - Plug the probe into the oscilloscope first, then clip its ground on GND (on the Notduino, the GND
   test point next to the RST button, as "The probes" shows), then put its tip on the point. Take it
-  off the other way round: the tip first, then the ground clip, then the plug [11].
-- As far as you can, move probes and clips with the board off [12]: unplug the serial adapter from
+  off the other way round: the tip first, then the ground clip, then the plug [12].
+- As far as you can, move probes and clips with the board off [13]: unplug the serial adapter from
   the PC first.
 - Never leave a ground clip hanging loose: it is the oscilloscope's ground, and it can swing onto a
-  pin [11]. Keep a probe you do not use away from the board.
+  pin [12]. Keep a probe you do not use away from the board.
 - Tape the probes' cables and any coax cable to the table, or weigh them down, and leave each ground
   lead as the setup asks. A probe's cable that hangs off the table can catch on your clothes and
-  pull the board and the oscilloscope off it [12], and so can a coax cable. A probe that moves can
+  pull the board and the oscilloscope off it [13], and so can a coax cable. A probe that moves can
   also slip off its test point, as "The probes" shows.
 - Never probe inside anything that plugs into a wall socket, such as a phone charger: parts of it
-  can sit hundreds of volts away from earth [11], and a ground clip there shorts them to earth
+  can sit hundreds of volts away from earth [12], and a ground clip there shorts them to earth
   through the oscilloscope.
 
 ## With only an oscilloscope
 
-The lessons need only this: a Notduino built from NewAE's kit with its 51 Ω shunt, an oscilloscope,
-a 10X probe on channel 1 and a second probe for the trigger. NewAE's guide describes this use,
-without their own capture hardware: "the SMA connector is used to connect to the regular
-oscilloscope" [1]. That connector carries the chip's end of the shunt, measured against GND, when a
-jumper joins pins 2 and 4 of JP2. We put the probe straight on that point instead, the T.VCC test
-point: that needs only a passive probe. A coax cable from the SMA connector picks up less radio, and
-"Less noise: a ground spring or a coax cable" tries it later. The ideas are the ones of "How it
-works". You set the bench up once, in the order of the sections below, and the two lessons after
-this part run on it.
+To measure, the lessons need only this: a Notduino built from NewAE's kit with its 51 Ω shunt, an
+oscilloscope, a 10X probe on channel 1 and a second probe for the trigger. NewAE's guide describes
+this use, without their own capture hardware: "the SMA connector is used to connect to the regular
+oscilloscope" [1]. That connector carries the chip's end of R1, measured against GND, when a jumper
+joins pins 2 and 4 of JP2. We put the probe straight on that point instead, the T.VCC test point:
+that needs only a passive probe. A coax cable from the SMA connector picks up less radio, and "Less
+noise: a ground spring or a coax cable" tries it later. The ideas are the ones of "How it works".
+You set the bench up once, in the order of the sections below, and the two lessons after this part
+run on it.
 
 This is the bench of the lessons, ready to run:
 
 ![The bench of the lessons, with both probes on](docs/img/plain_standard_bench.jpg)
 
 Our board, built from NewAE's kit as it ships; the tape at its corner says 51 Ω, its shunt. The
-serial adapter's wires go into JP4, top right. The 10X probe of channel 1 comes in from the right,
-its hook low on the loop of the T.VCC test point. The trigger probe comes in from below, its hook on
-the loop of the T.TRIG test point. Both ground clips bite the GND test point next to the RST button.
-"The probes" says how to put them on.
+serial adapter's wires go into JP4, top right, except two that stay unconnected. The end of the
+orange one lies on the board's top left corner: keep yours off the board. The 10X probe of channel 1
+comes in from the right, its hook low on the loop of the T.VCC test point. The trigger probe comes
+in from below, its hook on the loop of the T.TRIG test point. Both ground clips bite the GND test
+point next to the RST button. "The probes" says how to put them on.
 
 ### You need
 
 - A Notduino built from NewAE's CW304 kit [1] as NewAE ships it, with all its capacitors and its 51
-  Ω shunt at R1. The kit has no crystal: you add an 8 MHz crystal and two 22 pF capacitors ("Build
-  the board"). You solder, so you need a soldering iron, solder, side cutters to trim the legs and,
-  to take a part out, desoldering braid.
-- For JP6, the ISP header, a six-pin shrouded header: a box around the pins with a notch in one
-  side, which takes a keyed plug only one way round. The kit's parts list has none [1].
-- A USBasp [13], a programmer that writes a new chip's settings and its bootloader once, through
+  Ω shunt at R1. NewAE lists the kit as discontinued [1]. If you cannot find one, you can have the
+  bare board made from NewAE's design files
+  (https://github.com/newaetech/chipwhisperer-target-misc/tree/main/cw304_notduino) and buy the
+  parts that [1] lists. The kit has no crystal: you add an 8 MHz crystal and two 22 pF capacitors
+  ("Build the board"). You solder, so you need a soldering iron, solder, side cutters to trim the
+  legs and, to take a part out, desoldering braid.
+- For JP6, the ISP header, a six-pin shrouded header (two rows of three pins, 2.54 mm apart): a box
+  around the pins with a notch in one side, which takes a keyed plug only one way round. The kit's
+  parts list has none [1].
+- A USBasp [14], a programmer that writes a new chip's settings and its bootloader once, through
   JP6, with an adapter from its 10-pin cable to 6 pins ("A new chip").
 - A USB-serial adapter that works at 3.3 V, has a DTR pin and gives 3.3 V on a supply pin, which
   powers the board ("The serial adapter" shows ours). If it has a switch or a jumper for 3.3 V and 5
-  V, set it to 3.3 V: a pin of the chip may not see more than its supply plus 0.5 V [8]. A 100 nF
+  V, set it to 3.3 V: a pin of the chip must not see more than its supply plus 0.5 V [8]. A 100 nF
   capacitor for DTR is optional: the Notduino's serial header has none, and "The serial adapter"
   says what it changes.
 - An oscilloscope with an EXT trigger input, and two passive probes: one at 10X for channel 1, one
-  for the trigger. spa.py and cpa.py drive the Siglent SDS1202X-E [14], ours, over USB or the LAN; we
-  have tried it on firmware 1.3.28 only. With another oscilloscope you write its driver in Python
-  first: [rfsnitch/scopes/template.py](rfsnitch/scopes/template.py) says what it needs.
+  for the trigger. spa.py and cpa.py drive the Siglent SDS1202X-E [10], ours, over USB or the LAN;
+  we have tried it on firmware 1.3.28 only. The four-channel SDS1104X-E and SDS1204X-E have no EXT
+  input [11], so spa.py and cpa.py do not run on them as they are. With another oscilloscope you
+  write its driver in Python first: [rfsnitch/scopes/template.py](rfsnitch/scopes/template.py) says
+  what it needs. Every attack in this README ran on our SDS1202X-E, at 500 MSa/s for spa.py and
+  250 MSa/s for cpa.py, 8 bits a sample; we have tried no other oscilloscope.
 - A multimeter, for the checks on the way.
 - USB cables for the adapter, the USBasp and the oscilloscope, and jumper wires.
 - Optional, for less noise: the probe's ground spring, if it came with one, or a coax cable from SMA
-  to BNC and a jumper ("Less noise: a ground spring or a coax cable").
+  male to BNC male and a jumper ("Less noise: a ground spring or a coax cable").
 - Programs: Git (https://git-scm.com/), Python 3.11 to 3.15 (https://www.python.org/downloads/, we
-  use 3.14), avrdude [15] and, on Windows, Zadig [16]. To build the firmware yourself, avr-gcc and
-  AVR-LibC [17].
+  use 3.14), avrdude [15] and, on Windows, Zadig [16]. To build the firmware yourself, avr-gcc 8 or
+  newer and AVR-LibC [17].
 
 We run it on Windows 11. The code is written for Linux and macOS too, but we have not run it on them
-yet. On Windows, type the commands below in PowerShell or the Command Prompt: Git Bash drops the
-backslashes of `venv\Scripts\python`. To open PowerShell, type PowerShell in the Start menu and
-press Enter. In it, `cd` followed by a folder's name goes into that folder, and `cd ..` goes back
-out.
+yet. On Windows, type the commands below in PowerShell: Git Bash drops the backslashes of
+`venv\Scripts\python`. To open PowerShell, type PowerShell in the Start menu and press Enter. In it,
+`cd` followed by a folder's name goes into that folder, and `cd ..` goes back out.
 
 ### The board
 
@@ -324,7 +341,7 @@ out.
 
 This is the kit's schematic, by NewAE [1]; a copy is in [stuff/](stuff/), under the Apache License
 2.0. Points that carry the same name, such as VTARG, are joined. VTARG is the board's supply, which
-JP6 calls VTG, and the schematic's TID1 and TID2 on JP4 are the pins printed RXD and TXD on the
+JP6 calls VTG, and the schematic's TIO1 and TIO2 on JP4 are the pins printed RXD and TXD on the
 board. The schematic names the chip's family; the kit's chip is an ATmega328P, which one data sheet
 covers with the others [8]. Follow the supply from JP4 pin 2, where the serial adapter feeds it, to
 the chip:
@@ -354,15 +371,16 @@ through.
 
 The capacitors after R5 are there for the chip. Each time the current into its VCC pin jumps, they
 give it the extra current through R1, and R5 tops them up slowly. So every jump of that current
-goes through R1 and shows at T.VCC. A capacitor between R1 and the chip would give the jumps
-itself, and they would not go through R1: the shunt would see only their average. That is why all
-the capacitors are on the supply's side of the shunt and none on the chip's side. The current
-into AVCC, the trigger pin's included, comes from R1's other end and does not go through R1.
+goes through R1 and shows at T.VCC, smoothed: its fastest part comes first from a little charge the
+chip holds, like a small capacitor ("A bigger shunt: more signal, and more noise"). A capacitor
+between R1 and the chip would give the jumps itself, and they would not go through R1: the shunt
+would see only their average. That is why all the capacitors are on the supply's side of the shunt
+and none on the chip's side. The current into AVCC, the trigger pin's included, comes from R1's
+supply end and does not go through R1.
 
 A probe that measures against GND has a drawback: it also sees any movement of the whole supply, the
-common mode of "Across the shunt with two probes and Math". Here the capacitors keep the supply's
-end of R1 nearly still, so what moves T.VCC is mostly the chip; "Along the supply" shows it on our
-board.
+common mode of "Across the shunt with two probes and Math". Here the capacitors keep R1's supply
+end nearly still, so what moves T.VCC is mostly the chip; "Along the supply" shows it on our board.
 
 ### The shunt's size
 
@@ -370,20 +388,28 @@ The kit's shunt is 51 Ω: each milliampere of the chip makes 51 mV across it, an
 T.VCC down. With no amplifier, the probe needs all the signal it can get, so the larger shunt suits
 this setup.
 
-That voltage comes out of the chip's supply. Our serial adapter gives about 3.2 V, and T.VCC read
+That voltage comes out of the chip's supply. Our serial adapter is set to 3.3 V, and T.VCC read
 3.07 V on a multimeter (3.08 V on the oscilloscope in DC): R5 and R1 take the rest, and each jump of
 the chip's current pulls T.VCC down a little more, for a moment. The data sheet lets the chip run at
 up to 4 MHz from 1.8 V, 10 MHz from 2.7 V and 20 MHz from 4.5 V, and in between the voltage it needs
 rises evenly, so at 8 MHz it needs 2.4 V [8]. The fuses, settings that "A new chip" writes into the
 chip, also make it reset itself when its supply falls below a level between 2.5 V and 2.9 V, which
-depends on the chip [8]. A larger shunt, or more current through it, brings T.VCC closer to those
+depends on the chip [8]. A larger shunt, or more current through R5, brings T.VCC closer to those
 limits: an LED on one of the chip's pins, or a faster clock, which takes more current and needs more
 voltage, 3.8 V at 16 MHz by the same reckoning. Below them, the chip resets, or runs where its data
-sheet promises nothing. With an amplifier to make the signal bigger, a smaller shunt is enough and
-leaves the chip more of its supply: our pickup, later, uses 10 Ω. "The probes" says how to check
-T.VCC. Through a coax cable, a bigger shunt helped spa.py without `--low-pass` and did not help
-cpa.py; with `--low-pass` the 10 Ω shunt did at least as well ("A bigger shunt: more signal, and
-more noise").
+sheet promises nothing. A smaller shunt leaves the chip more of its supply: our pickup, which does
+not divide the signal by 10 as the probe does, did well on 10 Ω with its amplifier and without it
+("The pickup with no amplifier"). "The probes" says how to check T.VCC.
+
+On another of our boards, through a coax cable and in two runs with each shunt one day, a bigger
+shunt helped spa.py without its `--low-pass` option; the day before, with no LED blinking, the 10 Ω
+shunt had taken 271 captures in both its runs without it ("The filter"). With it, spa.py on 10 Ω did
+at least as well as on 22 Ω and 51 Ω. cpa.py took 1,000 traces in each run and ran its attack once,
+at the end: it found the key every time, with each of the three, with the option and without it ("A
+bigger shunt: more signal, and more noise"). Through the 10X probe on that board, with no LED
+blinking, we ran the lesson's spa.py command ten times with the 10 Ω shunt and, seven hours later,
+ten times with the 51 Ω one: it took 271 to 1,201 captures with 10 Ω, median 714, and 271 to 579
+with 51 Ω, six of the ten at 271, the fewest spa.py takes ("Setup problems we met").
 
 ### Build the board
 
@@ -411,7 +437,7 @@ ready-made test points, a metal loop on a white plastic base, and at that GND po
 wire, as the photo below shows. Ours also have loops at T.+3.3V and at a second GND point, next to
 X1, which the lessons do not use.
 
-Put no jumper on JP2, JP8 or JP9. NewAE's guide asks to remove the jumpers of JP8 and JP9 when a
+Put no jumper on JP2, JP8 or JP9. NewAE's guide says to remove the jumpers of JP8 and JP9 when a
 crystal is fitted [1], and the probe needs none on JP2. One jumper must never go on while you
 measure: across the two pins of JP2's row next to R1, it shorts R1, and NewAE shows it only for
 clock glitching, with no power measurement [1]. Later, the coax cable of "Less noise: a ground
@@ -429,26 +455,27 @@ row goes to both. What each position of JP2 does, and what JP8 and JP9 do:
 
 ![JP8, JP9 and the crystal, drawn](docs/img/setup_clock.png)
 
-Later parts swap some of these parts on other boards of ours: the shunt at R1, the crystal at Q1,
+Later, on other boards of ours, we swap some of these parts: the shunt at R1, the crystal at Q1,
 and what sits at C3 and C6. Pin receptacles soldered in those holes let a part plug in and come out
 ("A second board, with only C1 on its supply"). The lessons need none: solder the kit's parts
 straight in.
 
-### What to install on Windows
+### What to install
 
 - Git (https://git-scm.com/), Python 3.11 to 3.15, the code and the Python packages, as "Get the
   code" and "Install the Python packages" say; without Git, "Get the code" says how to download the
   files.
-- avrdude 8.3 [15]: its Windows zip is `avrdude-v8.3-windows-x64.zip`, on
-  https://github.com/avrdudes/avrdude/releases/tag/v8.3. The same page has the builds for Linux and
-  macOS. "A new chip" says how to run it.
-- Zadig [16], for the USB driver of the USBasp ("A new chip" below) and of the oscilloscope ("Let
-  Python reach the oscilloscope").
-- The serial adapter's driver: if the adapter does not show up under Ports (COM & LPT) in Device
-  Manager (right-click the Start button, then Device Manager), install the driver of its chip's
-  maker. Ours has an FTDI chip: FTDI's VCP driver [18].
+- avrdude 8.1 [15]: its Windows zip is `avrdude-v8.1-windows-x86.zip` (it runs on 64-bit Windows
+  too), on https://github.com/avrdudes/avrdude/releases/tag/v8.1. The same page has the builds for
+  Linux and macOS. Its macOS build is for Intel Macs; on a Mac with an Apple chip, install avrdude
+  from Homebrew (https://brew.sh/) instead: `brew install avrdude`. "A new chip" says how to run it.
+- On Windows, Zadig [16], for the USB driver of the USBasp ("A new chip" below) and of the
+  oscilloscope ("Let Python reach the oscilloscope").
+- On Windows, the serial adapter's driver: if the adapter does not show up under Ports (COM & LPT)
+  in Device Manager (right-click the Start button, then Device Manager), install the driver of its
+  chip's maker. Ours has an FTDI chip: FTDI's VCP driver [18].
 
-Plug the oscilloscope's USB port, at its back, into the PC.
+Connect the USB port at the back of the oscilloscope to the PC with a USB cable.
 
 ### Get the code
 
@@ -459,7 +486,8 @@ cd rfsnitch
 
 Without Git, GitHub's Code button, Download ZIP, gives the same files: unzip it and go into its
 folder, `rfsnitch-main`. Every step below starts in that folder, the one with `requirements.txt` and
-`spa.py`, which we call the `rfsnitch` folder.
+`spa.py`, which we call the `rfsnitch` folder. Inside it, a folder also named `rfsnitch` holds the
+programs' code: no step below starts there.
 
 ### Install the Python packages
 
@@ -480,30 +508,32 @@ packages; a notice about a newer pip does no harm. On Linux and macOS, check tha
 first). From here on, every command runs the Python in that venv: `venv\Scripts\python` on Windows,
 `venv/bin/python` on Linux and macOS.
 
-### A new chip: fuses and a bootloader
+### A new chip
 
 A new ATmega328P runs on its own clock inside, at 1 MHz, and has no bootloader, a small program kept
 in the chip that loads new firmware through the serial port. So, once, an ISP (in-system
 programming) programmer writes its fuses, settings kept in the chip apart from the program, such as
 which clock it runs from, and a bootloader, optiboot. From then on the firmware goes in through the
-serial adapter ("Load the firmware"). Ours is a USBasp [13]. Its 10-pin cable goes through a small
-adapter to 6 pins into JP6, the ISP header, the right way round as "Build the board" says. The
-USBasp powers the board through JP6, at 5 V on its original design, with its Power target jumper
-closed [13]. Close it before you plug the USBasp in, or, on a USBasp with a jumper for 3.3 V and 5 V
+serial adapter ("Load the firmware"). Our programmer is a USBasp [14]. Its 10-pin cable goes through
+a small adapter to 6 pins into JP6, the ISP header, the right way round as "Build the board" says.
+The USBasp powers the board through JP6, at 5 V on its original design, with its Power target jumper
+closed [14]. Close it before you plug the USBasp in, or, on a USBasp with a jumper for 3.3 V and 5 V
 in its place, set that one to 5 V. So if the serial adapter is on JP4, take its wires off first:
 with both on the board, the USBasp's 5 V would reach the adapter.
 
 ![The USBasp on the ISP header, JP4 empty](docs/img/plain_isp.jpg)
 
-The probes in the photo are left from other runs; this step does not need them.
+The photo shows our second board, with C2 to C7 left out ("A second board, with only C1 on its
+supply"). The probes in it are left from other runs; this step does not need them.
 
 On Windows the USBasp needs a USB driver: we use WinUSB, which Zadig [16] installs. Plug the USBasp
 into the PC and open Zadig. Choose Options, List All Devices, and leave the other options as they
-are. Pick USBasp in the list and check that its USB ID reads 16C0 05DC. Set the box to the right of
-the green arrow to WinUSB, and click the big button: Install Driver when the USBasp has no driver,
-Replace Driver when it has another one, or Reinstall Driver when it has WinUSB already, as ours had
-(Upgrade Driver or Downgrade Driver when its WinUSB is another version). The small arrow on the
-button opens other choices, open in the second screenshot below; you do not need them.
+are. Pick USBasp in the list and check that its USB ID, the two numbers a USB device gives for its
+maker and its model, reads 16C0 05DC. Set the box to the right of the green arrow to WinUSB, and
+click the big button: Install Driver when the USBasp has no driver, Replace Driver when it has
+another one, or Reinstall Driver when it has WinUSB already, as ours had (Upgrade Driver or
+Downgrade Driver when its WinUSB is another version). The small arrow on the button opens other
+choices, open in the second screenshot below; you do not need them.
 
 ![Zadig's Options menu](docs/img/zadig_list_all.png)
 
@@ -512,19 +542,24 @@ button opens other choices, open in the second screenshot below; you do not need
 The bootloader is `optiboot_atmega328.hex` of the Arduino AVR core 1.8.8: open [19] and save the
 file with GitHub's Download raw file button. If your browser puts it in your Downloads folder, move
 it into the `rfsnitch` folder. Then check its SHA-256, a fingerprint of the file's bytes, which must
-read `3fe5f1e25110ba20ca8ec7b520c1146417bcf864c80ebd960edeb16efa5b9a61`: in PowerShell,
-`Get-FileHash optiboot_atmega328.hex` prints it with capital letters; on Linux,
+read `3fe5f1e25110ba20ca8ec7b520c1146417bcf864c80ebd960edeb16efa5b9a61`: on Windows,
+`certutil -hashfile optiboot_atmega328.hex SHA256` prints it; on Linux,
 `sha256sum optiboot_atmega328.hex`; on macOS, `shasum -a 256 optiboot_atmega328.hex`. If it differs,
 save the file again with the Download raw file button. It is built for 16 MHz and 115200 baud (bits
 a second), so on our 8 MHz crystal it talks at about 57600 baud, the speed of the avrdude commands
 of "Load the firmware".
 
-Run this part's commands from the `rfsnitch` folder. On Windows, take the Windows x64 zip from
-avrdude's releases page (we used version 8.3), unzip it, and type the full path of its `avrdude.exe`
+Run this part's commands from the `rfsnitch` folder. On Windows, take the Windows x86 zip from
+avrdude's releases page (we used version 8.1), unzip it, and type the full path of its `avrdude.exe`
 in place of `avrdude` below, or add its folder to PATH, the list of folders where Windows looks for
 programs. In PowerShell a path with spaces needs quotes and `&` in front, as in
-`& "C:\my tools\avrdude.exe" -c usbasp ...`. First, read the chip, to see that the USBasp reaches
-it. Ours, on a new chip:
+`& "C:\my tools\avrdude.exe" -c usbasp ...`. On Linux, a normal user can open the USBasp only with a
+udev rule, a file that tells Linux who may open a device [14]: `avrdude -c usbasp/u` prints that
+rule and the commands that install it [15]. On Debian and Ubuntu, `apt` installs avrdude 7.1 or
+older, which has no `-c usbasp/u`: take `avrdude_v8.1_Linux_64bit.tar.gz` (for an Intel or AMD
+PC) from https://github.com/avrdudes/avrdude/releases/tag/v8.1, unpack it, and type the full path
+of its `bin/avrdude` in place of `avrdude`, in this part's commands and in those that
+`-c usbasp/u` prints. First, read the chip, to see that the USBasp reaches it. Ours, on a new chip:
 
 ```
 avrdude -c usbasp -p m328p -B 125 -U lfuse:r:-:h -U hfuse:r:-:h -U efuse:r:-:h -U lock:r:-:h
@@ -552,17 +587,18 @@ Writing 1 byte to output file <stdout>
 Processing -U lock:r:-:h
 Reading lock memory ...
 Writing 1 byte to output file <stdout>
-
 0xff
+
 Avrdude done.  Thank you.
 ```
 
 lfuse 0x62, hfuse 0xD9 and efuse 0xFF are the data sheet's defaults [8]. `-B 125` slows the
 USBasp's clock for a chip that runs at 1 MHz. Ours has an older firmware that cannot change it,
 which is what the `Error: cannot set sck period` line says, and it read the new chip anyway. If
-yours prints that line and cannot read the chip, close its slow clock jumper: the original USBasp's
-Readme calls it J3 and asks for it when the chip's clock is under 1.5 MHz [13]. If avrdude still
-cannot reach the chip, check the plug on JP6 and the Power target jumper.
+yours prints that line, close its slow clock jumper and read the chip again: the original USBasp's
+Readme calls it J3 and asks for it when the chip's clock is under 1.5 MHz [14]. With the jumper
+closed the line still shows, and does no harm. If avrdude cannot reach the chip, check the plug on
+JP6 and the Power target jumper.
 
 Then write the fuses and optiboot. **This erases the whole chip, and lfuse 0xFF runs it from the
 crystal: fit the 8 MHz crystal and its two 22 pF capacitors first.** With this fuse and no crystal
@@ -593,7 +629,7 @@ Writing 1 byte (0xFF) to lfuse, 1 byte written, 1 verified
 Processing -U flash:w:optiboot_atmega328.hex:i
 Reading 502 bytes for flash from input file optiboot_atmega328.hex
 Writing 502 bytes to flash
-Writing | ################################################## | 100% 0.40s
+Writing | ################################################## | 100% 0.39s
 Reading | ################################################## | 100% 0.27s
 502 bytes of flash verified
 
@@ -616,14 +652,14 @@ bootloader, and it writes hfuse 0xD9 and erases optiboot.
 Ours is a DSD TECH SH-U09C5, a USB-serial adapter with an FTDI chip that works at 5 V, 3.3 V, 2.5 V
 or 1.8 V: a jumper inside its clear case picks the voltage, and it goes on the position marked 3V3.
 Its 3.3 V output also powers the board, so the board needs no other supply. Before you wire it, plug
-it into the PC and check with the multimeter that its VCC wire reads about 3.3 V against its GND
-wire, then unplug it. With the adapter unplugged from the PC, four wires of its six-wire cable go to
-JP4, the five-pin header marked GND, 3V3, TXD, RXD and RST, by the names printed on both: GND to GND
-(pin 1), VCC to 3V3 (pin 2), TXD to RXD (pin 4) and RXD to TXD (pin 3). The 1 and 0 printed next to
-TXD and RXD are not pin numbers: they are the Arduino numbers of the chip's pins PD1 and PD0. RTS
-and CTS stay unconnected. Its DTR pin is on the header inside the case, under the window in its top:
-the white wire in the photo below is on it, and it goes straight to RST, JP4 pin 5, with no
-capacitor.
+it into the PC and check with the multimeter on DC volts, its red lead in the socket marked V, that
+its VCC wire reads about 3.3 V against its GND wire, then unplug it. With the adapter unplugged from
+the PC, four wires of its six-wire cable go to JP4, the five-pin header marked GND, 3V3, TXD, RXD
+and RST, by the names printed on both: GND to GND (pin 1), VCC to 3V3 (pin 2), TXD to RXD (pin 4)
+and RXD to TXD (pin 3). TX sends and RX receives, so they cross. The 1 and 0 printed next to TXD and
+RXD are not pin numbers: they are the Arduino numbers of the chip's pins PD1 and PD0. RTS and CTS
+stay unconnected. Its DTR pin is on the header inside the case, under the window in its top: the
+white wire in the photo below is on it, and it goes straight to RST, JP4 pin 5, with no capacitor.
 
 ![Where the DTR wire comes from](docs/img/plain_dtr.jpg)
 
@@ -638,13 +674,13 @@ too, DTR#'s hole is the one of its row nearer the middle of the board.
 
 ![The DTR wire seen from the side](docs/img/plain_dtr_side.jpg)
 
-With no capacitor, the chip stays in reset for as long as DTR is on. avrdude 8.3, spa.py and cpa.py
+With no capacitor, the chip stays in reset for as long as DTR is on. avrdude 8.1, spa.py and cpa.py
 switch DTR on and off to restart the chip, so they work with DTR wired straight; avrdude before 7.2
-keeps DTR on while it works, and then the chip stays in reset. A 100 nF capacitor between DTR and
-RST works too, as "The capacitor" says: then the chip restarts once each time DTR turns on. TX sends
-and RX receives, so they cross. RESET restarts the chip, and spa.py and avrdude switch DTR to
-restart it. With DTR wired straight, do not press the board's RST button while the adapter is
-plugged in: the button would pull the adapter's DTR pin to GND.
+keeps DTR on while it works, and then the chip stays in reset. On Debian and Ubuntu, `apt` installs
+avrdude 7.1 or older, so run the commands below with the avrdude 8.1 build that "A new chip" names.
+A 100 nF capacitor between DTR and RST works too, as "The capacitor" says: then the chip restarts
+once each time DTR turns on. With DTR wired straight, do not press the board's RST button while the
+adapter is plugged in: the button would pull the adapter's DTR pin to GND.
 
 ### Load the firmware
 
@@ -655,12 +691,16 @@ at 16 MHz and 5 V ("At 16 MHz and 5 V, as on an Arduino UNO"); the steps here ar
 at 8 MHz. The builds also hold AVR-LibC's start-up and watchdog code, under its own license
 ([firmware/AVR-LibC-LICENSE.txt](firmware/AVR-LibC-LICENSE.txt)).
 
-If the chip has optiboot, the bootloader of "A new chip" (an Arduino UNO comes with it), avrdude [15]
-loads the firmware through the USB-serial adapter, which restarts the chip through DTR. On Windows,
-type avrdude's full path, or add its folder to PATH, as "A new chip" says. COM5 is an example: put
-your adapter's port in its place. To find it on Windows, open Device Manager, Ports (COM & LPT), and
-unplug and plug in the adapter: the line that goes away and comes back is yours. On Linux it looks
-like `/dev/ttyUSB0`, on macOS like `/dev/cu.usbserial-XXXX`. From the `rfsnitch` folder:
+If the chip has optiboot, the bootloader of "A new chip" (an Arduino UNO comes with it), avrdude
+[15] loads the firmware through the USB-serial adapter, which restarts the chip through DTR. On
+Windows, type avrdude's full path, or add its folder to PATH, as "A new chip" says. COM5 is an
+example: put your adapter's port in its place. To find it on Windows, open Device Manager, Ports
+(COM & LPT), and unplug and plug in the adapter: the line that goes away and comes back is yours. On
+Linux it looks like `/dev/ttyUSB0`, on macOS like `/dev/cu.usbserial-XXXX`. On both,
+`venv/bin/python -m serial.tools.list_ports` lists the ports: run it once with the adapter unplugged
+and once with it plugged in, and the new name is yours. To open the port on Linux, add your user to
+the dialout group with `sudo usermod -aG dialout $USER`, then log out and in again. From the
+`rfsnitch` folder:
 
 ```
 cd firmware\password
@@ -683,15 +723,17 @@ Avrdude done.  Thank you.
 ```
 
 On Linux and macOS the folders are `firmware/password` and `../..`. When it works, avrdude ends with
-`454 bytes of flash verified` and `Avrdude done. Thank you.`. An
+`454 bytes of flash verified` and `Avrdude done.  Thank you.`. An
 `Error: programmer is not responding` line and a `Warning: attempt 1 of 10: not in sync` line before
-them do no harm. If it gives up after its 10 attempts, check the port and the wires, DTR's too; if
-they are right, the chip may have no bootloader. On an Arduino UNO the line is
+them do no harm. If it gives up after its 10 attempts, check the port and the wires, DTR's too, and
+the version that `avrdude` prints on its last line when you run it with no options: with DTR wired
+straight it must be 7.2 or newer ("The serial adapter"). If all of that is right, the chip may have
+no bootloader. On an Arduino UNO the line is
 `avrdude -c arduino -P COM5 -b 115200 -p m328p -D -U flash:w:password_16mhz.hex:i`.
 
 Without a bootloader, or to load the firmware with no serial adapter, use an ISP programmer such as
-a USBasp [13], wired to the board's ISP header (JP6 on the Notduino) as its own guide says. The
-USBasp's readme says that without a level converter it can program only 5 V boards, so let it power
+a USBasp [14], wired to the board's ISP header (JP6 on the Notduino) as its own guide says. The
+USBasp's Readme says that without a level converter it can program only 5 V boards, so let it power
 the board at 5 V through JP6, as we did: on its original design, the Power target jumper does that.
 Take the USB-serial adapter's wires off JP4 first, and put them back once the USBasp is off the
 board: through those wires the USBasp's 5 V would reach the adapter. **This command writes the
@@ -708,10 +750,13 @@ cd ..\..
 If avrdude says it cannot set the SCK period, the USBasp has an older firmware: close its slow clock
 jumper for a new chip.
 
-To build them yourself you need avr-gcc 8 or newer and AVR-LibC [17]. In `firmware/password/`,
-`make` writes both .hex files again, and `make PASSWORD=abc12` builds them with another password,
-of 2 to 16 characters from `a` to `z` and `0` to `9`. Without make, run these four lines there,
-with your password in place of `dr3gcl4`:
+To build them yourself you need avr-gcc 8 or newer and AVR-LibC [17]. On Ubuntu 26.04,
+`sudo apt install gcc-avr avr-libc make` installs avr-gcc 14.3.0 and AVR-LibC 2.2.1, which rebuild
+this repository's .hex files byte for byte. The avr-gcc of Ubuntu 24.04 and of the Arduino IDE is
+7.3.0, too old. In `firmware/password/`, `make` writes both .hex files again, and
+`make PASSWORD=abc12` builds them with another password, of 2 to 16 characters from `a` to `z` and
+`0` to `9`. Without make, run these four lines there one at a time, with your password in place of
+`dr3gcl4`, and stop at the first error:
 
 ```
 avr-gcc -mmcu=atmega328p -O2 -Wall -Wextra -std=gnu11 -DPASSWORD=dr3gcl4 -DF_CPU=8000000UL -o password_8mhz.elf password.c
@@ -736,7 +781,8 @@ venv\Scripts\python -m serial.tools.miniterm --dtr 0 COM5 38400
 
 On Windows the chip does not restart then, so `password` does not show: type a password and press
 Enter (nothing shows while you type), and it answers `OK` or `FAIL`. On Linux and macOS, opening the
-port may restart it, and then `password` shows first. Ctrl+] closes miniterm, and so does closing
+port may restart it, and then `password` and `pw: ` show about 2 s later. Wait 2 s before you type:
+until then its bootloader reads what you type. Ctrl+] closes miniterm, and so does closing
 its window. If the chip stays silent, check that the adapter's TXD and RXD cross to the board's RXD
 and TXD, that the port is the adapter's, that you gave `--dtr 0`, and that the build you loaded is
 the one for your crystal. To check that the white wire is on DTR#, open miniterm once without
@@ -749,11 +795,11 @@ With a 100 nF capacitor in the DTR wire, open the port without `--dtr 0`:
 venv\Scripts\python -m serial.tools.miniterm COM5 38400
 ```
 
-Opening the port restarts the chip. About 2 s later it prints `password` and then `pw: `: until then
-its bootloader reads what you type. Type a password and press Enter (nothing shows while you type),
-and it answers `OK` or `FAIL`. Ctrl+] closes the terminal, and so does closing its window. Close it
-before you run avrdude or spa.py: on Windows only one program at a time can open a serial port; on
-Linux and macOS two can, and then each may get only part of what the chip sends.
+Opening the port restarts the chip. Wait about 2 s for `password` and then `pw: `: until then its
+bootloader reads what you type. Type a password and press Enter (nothing shows while you type), and
+it answers `OK` or `FAIL`. Ctrl+] closes the terminal, and so does closing its window. Close it
+before you run avrdude, spa.py or cpa.py: on Windows only one program at a time can open a serial
+port; on Linux and macOS two can, and then each may get only part of what the chip sends.
 
 ### Let Python reach the oscilloscope
 
@@ -761,24 +807,33 @@ Linux and macOS two can, and then each may get only part of what the chip sends.
   alone: keep Coupling at DC and Noise Reject at Off. To see them, press Setup among the trigger
   buttons: they are in the menu along the bottom of the screen, as the screen in "Run the SPA
   yourself" shows.
+- On Windows on ARM, pip may leave out libusb, the USB library that spa.py and cpa.py use. Then
+  they find no oscilloscope over USB and say `No backend available`: use the LAN, which needs no
+  libusb. We have not tried such a PC.
 - Over USB on Windows, the oscilloscope needs the WinUSB driver, in place of the driver that
   NI-VISA, National Instruments' software for instruments, would use; you do not need NI-VISA. Zadig
-  [16] installs it. Pick the oscilloscope in its list by its USB ID, the two numbers a USB device
+  [16] installs WinUSB. Pick the oscilloscope in its list by its USB ID, the two numbers a device
   gives for its maker and its model. spa.py and cpa.py look for F4EC or F4ED as the first one; ours
   reads F4ED EE3A, the 62701 and 60986 of the run in "Run the SPA yourself" written in hexadecimal.
   If it is not in the list, choose Options, List All Devices. Then pick WinUSB and click the big
   button, as for the USBasp ("A new chip"). Never pick another device, such as the keyboard or the
   USB-serial adapter: WinUSB would replace that device's driver too, and the device would stop
-  working until you put its driver back in Device Manager.
+  working until you put its driver back in Device Manager. A program that reaches the oscilloscope
+  over USB through NI-VISA stops finding it too, until you put back the driver that NI-VISA uses.
 
   ![Zadig with the oscilloscope](docs/img/zadig_siglent.png)
 - Over USB on Linux, a udev rule (a file that tells Linux who may open a device) lets a normal user
-  open it, and the dialout group the serial port; spa.py and cpa.py print both when they need them.
+  open it, as the dialout group does for the serial port ("Load the firmware"); spa.py and cpa.py
+  print both when they need them.
 - Over the LAN, give its address, for example `--scope 192.168.1.50` to spa.py and cpa.py and
   `--lan 192.168.1.50` to findscope.py, or put it in the `RFSNITCH_SCOPE_LAN` environment variable
-  (in PowerShell, `$env:RFSNITCH_SCOPE_LAN = "192.168.1.50"`). The PC and the oscilloscope must be
-  on the same network: plug the oscilloscope's LAN port into it, and read the oscilloscope's address
-  in its LAN settings.
+  (in PowerShell, `$env:RFSNITCH_SCOPE_LAN = "192.168.1.50"`; on Linux and macOS,
+  `export RFSNITCH_SCOPE_LAN=192.168.1.50`; each is set only in the window you type it in). The PC
+  and the oscilloscope must be on the same network: plug the oscilloscope's LAN port into the router
+  the PC is on. On the oscilloscope, press Utility, then IO Set, then IP Set. Turn DHCP on there, so
+  that the router gives it an address, press Save, and read the address [11]. If the oscilloscope
+  does not answer at that address, switch it off and on with its LAN cable in: ours needed that four
+  times.
 
 `venv\Scripts\python findscope.py` says which oscilloscope it found and how, in its last line, like
 `scope: Siglent Technologies SDS1202X-E over USB (USB0::62701::60986::<serial number>::0::INSTR)`.
@@ -800,7 +855,7 @@ Switch a passive probe to 10X and plug it into channel 1. Keep it at 10X: at 1X 
 PP215, passes only up to 6 MHz [20], and the chip's signal through it fell to a quarter or less
 ("Less noise: a ground spring or a coax cable"). Put no 50 Ω terminator on channel 1: a passive
 probe is made for the oscilloscope's own input. If you have never used the probe, compensate it
-first, as the oscilloscope's manual says [10]: put its ground clip on the ground terminal under the
+first, as the oscilloscope's manual says [11]: put its ground clip on the ground terminal under the
 probe compensation output and its tip on that output, press Auto Setup, and turn the screw in the
 small hole on the probe with a plastic screwdriver until the wave's corners are square, neither
 rounded nor peaked. Then put its ground clip on the GND test point next to the RST button, and its
@@ -816,14 +871,17 @@ tell the oscilloscope that the probe is at 10X, so that the screen shows the vol
 they cannot move the switch on the probe. This is channel 1's coupling; the trigger menu's Coupling
 stays at DC, as "Let Python reach the oscilloscope" says.
 
-Check that the probe's hook holds the metal of the test point. Twice ours did not: once it moved in
-the middle of a run, and once after we had soldered next to it, until we cleaned the test point.
-Both times the signal fell to less than half at once, with the same shape, and came back once the
-hook held the metal again. A sign of it before a run: the first `auto offset` line shows a much
-narrower range. On our board that line read -0.084 to +0.040 V with the hook low on T.VCC's loop
-("Run the SPA yourself"). On another board of ours, with no LED blinking, it read -0.096 to +0.056 V
-with the hook on the metal, and -0.056 to +0.028 V the time we had soldered next to it ("A second
-board, with only C1 on its supply").
+Check that the probe's hook holds the metal of the test point. Several times ours did not: during a
+run, after we had soldered next to it, from the start of one session, and when we took wires off
+nearby. Each time the chip's signal shrank, to about half its size at worst, and came back once the
+hook held the metal again. The first `auto offset` line can show a bad contact before a run: its
+range came out narrower, except the time at the start of a session, when it came out wider, with
+more noise. On our board that line read -0.072 to +0.044 V with the hook low on T.VCC's loop ("Run
+the SPA yourself"), and -0.048 to +0.040 V after we took those wires off. One morning, with the hook
+on the metal, it read -0.052 to +0.032 V, so a narrow range alone does not mean a bad contact. On
+another board of ours, with no LED blinking, it read -0.096 to +0.056 V with the hook on the metal,
+and -0.056 to +0.028 V after we had soldered next to it, before we cleaned the test point. "Setup
+problems we met" has more on the probe points.
 
 Switch the second probe to 1X and plug it into the EXT input: at 1X the EXT input sees the trigger
 pulse at its full height, about 3 V, far above the 0.15 V at which spa.py and cpa.py trigger. Put
@@ -833,8 +891,8 @@ drawing, below it in the photo), carries the same signal: if your board has no l
 T.TRIG, hook the probe there.
 
 Then plug the serial adapter back into the PC and check T.VCC with the firmware running, with a
-multimeter on DC volts, its black lead on the GND test point and its red lead on T.VCC's loop, or on
-the oscilloscope. On the oscilloscope, press Auto among the trigger buttons, so that the screen runs
+multimeter on DC volts, its black lead on the GND test point and its red lead on T.VCC's loop. To
+read it on the oscilloscope instead, press Auto among the trigger buttons, so that the screen runs
 although the chip sends no trigger while it waits; spa.py and cpa.py set the trigger again when they
 start. Then press the channel 1 button, set Coupling to DC and Probe to 10X (at its default, 1X, the
 screen shows a tenth of the voltage), turn the scale to 1 V a division, press Measure, then Type,
@@ -864,17 +922,18 @@ from the oscilloscope. It swings around 0 V because channel 1's AC coupling keep
 T.VCC out and lets only its changes through ("The capacitor"). The bursts follow the chip's clock:
 the black bar is 125 ns, one tick at 8 MHz. More current pulls T.VCC down, so each burst shows as a
 dip. The two deeper dips at 0 µs and 2.25 µs come with the edges of the trigger pulse, the trigger
-pin switching, not the check: they show at every point we probed, even with the probe's tip on GND
-("What the probe sees", "Along the supply"). From its lowest to its highest this capture spans 96 mV
-at the probe tip; the 10X probe divides that by 10, so the oscilloscope's input sees about 10 mV.
+pin switching, not the check: they show before the shunt too, but not with the probe's tip on GND
+("What the probe sees", "Along the supply"). From its lowest to its highest, the part shown
+spans 104 mV at the probe tip; the 10X probe divides that by 10, so the oscilloscope's input sees
+about 10 mV.
 
 ### The trigger
 
 The oscilloscope has to know when to record. Our firmware raises its pin PC0 for 2.25 µs (18 ticks
-at 8 MHz) just before it checks the password, the yellow band above. The probe takes that pin to the
-oscilloscope's EXT input, and the oscilloscope starts each capture on the rising edge. So time 0 is
-almost the same point of the program in every capture, and we can compare captures sample by
-sample ("Lining up the captures" deals with the "almost"). The oscilloscope also keeps the 4 µs
+at 8 MHz) just before it checks the password, the yellow band above. The trigger probe takes that
+pin to the oscilloscope's EXT input, and the oscilloscope puts time 0 at the rising edge. So
+time 0 is almost the same point of the program in every capture, and we can compare captures sample
+by sample ("Lining up the captures" deals with the "almost"). The oscilloscope also keeps the 4 µs
 before the edge.
 
 The pulse always has the same length, whatever you type, so it tells nothing by itself.
@@ -887,19 +946,23 @@ A real bench is noisy, and no two captures of the same attempt come out alike:
 
 At the top is one of 64 captures of the attempt "0", the median one by its noise: sorted by how
 noisy they are, one of the two in the middle. In the middle of the figure, the average of all 64; at
-the bottom, the top one minus the average: the noise alone.
+the bottom, the top one minus the average: the noise, and one dip near 7 µs. Every capture has such
+a dip, somewhere from 5.6 µs to 7.2 µs after the trigger, when we think the chip starts to send its
+answer, FAIL ("Probe points and the trigger probe"). Its moment changes from one capture to the
+next, so the average keeps only a blur of it.
 
 To average captures, we add them sample by sample and divide by how many there are. The chip's
 pattern is the same in every capture, so it stays as it is. The noise goes up in some captures and
 down in others at the same moment, so most of it cancels out: random noise added up 64 times grows
 only about √64 = 8 times, so the average keeps an eighth of it. We measure the noise as rms (root
 mean square), a kind of average size of the wiggles: square each sample of the noise, average the
-squares, and take the square root. Each of these captures was 3.2 mV to 5.5 mV rms away from the
-average, 3.45 mV the median one, and the noise left in the average of the 64 was about 0.5 mV rms.
+squares, and take the square root. Each of these captures was 3.5 mV to 6.7 mV rms away from the
+average, 3.78 mV the median one and 4.20 mV for all 64 taken together, and the noise left in the
+average of the 64 was about 0.55 mV rms, close to an eighth of 4.20 mV.
 spa.py calls the number of captures it averages for each attempt M.
 
 Most of this noise is faster than the chip's work. From 80 MHz to 110 MHz, around the band of FM
-radio, the 64 captures carried a median of 2.3 mV rms, against 3.45 mV in all: radio stations ("What
+radio, the 64 captures carried a median of 2.7 mV rms, against 3.78 mV in all: radio stations ("What
 the probe sees" looks closer).
 
 ### The filter
@@ -924,46 +987,56 @@ bursts come out smaller.
 
 ![The filters on the noise of one capture](docs/img/probe_spa_3_filter.png)
 
-On our board the high-pass filter takes little away: the capacitors hold the supply's end of R1
-still ("The board"), and the typical capture carried only 0.8 mV rms below 0.5 MHz. Where an LED
-blinks on the supply, as in a later part, it takes the LED's slow steps away ("Noise on purpose: the
-LED"). The low-pass filter takes most of the rest: the typical capture was 3.35 mV rms away from the
-average after the high-pass filter, and 0.85 mV after both. It also makes the chip's bursts smaller:
-from 2.6 µs to 8 µs the average of the 64 spans 76 mV after the high-pass filter, and 54 mV after
-both.
+On our board the high-pass filter takes little away: the capacitors hold R1's supply end still
+("The board"), and the noise of the typical capture carried only 0.8 mV rms below 0.5 MHz.
+Where an LED blinks on the supply, as in a later part, it takes the LED's slow steps away ("Noise on
+purpose: the LED"). The low-pass filter takes most of the rest: from 4 µs before the trigger to
+24 µs after it, the typical capture was 3.67 mV rms away from the average after the high-pass
+filter, and 0.87 mV after both. It also makes the chip's bursts smaller: from 2.6 µs to 8 µs the
+average of the 64 spans 77 mV after the high-pass filter, and 52 mV after both. The dip near 7 µs
+keeps part of its depth: after both filters, the capture shown dips 8.1 mV below the average there,
+and stays within 3.6 mV of it elsewhere.
 
 The lessons add `--low-pass` to every spa.py and cpa.py command, for the FM radio in the probe's
 captures, whose band runs from 87.5 MHz to 108 MHz in most countries ("What the probe sees"). On our
-board, in four runs in a row, spa.py needed 259 captures with it each time, the fewest it takes, and
-555 and 407 without it ("Run the SPA yourself"). On another of our boards, with C2 to C7 left out
-and a 10 Ω shunt, through a coax cable from its SMA connector, it saved no captures at 8 MHz ("A
-bigger shunt: more signal, and more noise"). Where the rest of this README speaks of spa.py's or
-cpa.py's filter, it means the high-pass filter.
+board one afternoon, with 5.2 mV to 5.3 mV rms from 80 MHz to 110 MHz in the captures we took
+before and after the runs, spa.py took 425 and 581 captures with it, and 2,271 and 1,893 without it.
+Two hours later, with about half as much of that radio, the runs with and without it overlapped: 963
+and 579 captures with it, 503 and 1,197 without ("Run the SPA yourself"). On another of our boards,
+with C2 to C7 left out, a coax cable from its SMA connector and no LED blinking, spa.py with it took
+271 captures, the fewest it can take, in all 12 runs at 8 MHz, with shunts of 10 Ω, 22 Ω and 51 Ω.
+Without it, the 10 Ω shunt took 271 in two runs one day, and 425 and 540 the next, when 22 Ω and
+51 Ω took 271 in two runs each ("A bigger shunt: more signal, and more noise", "The setups side by
+side"). Where the rest of this README speaks of spa.py's or cpa.py's filter, it means the high-pass
+filter.
 
 ### Lining up the captures
 
 The oscilloscope takes a sample every 2 ns, on its own clock. The trigger edge comes from the chip,
 so it can fall anywhere between two samples, and the chip's ticks fall at a slightly different place
-among the samples in every capture. In 64 captures of the same attempt, the shifts spread over 3.4
-ns, with a standard deviation of 0.8 ns. A standard deviation tells how much numbers spread around
-their average. On a steep edge of the trace, even a shift of 1 ns changes the value of a sample a
-lot, so captures that are not lined up blur their average.
+among the samples in every capture. In 64 captures of the same attempt, the shifts spread over
+2.4 ns, a little more than one sample, with a standard deviation of 0.6 ns. A standard deviation
+tells how much numbers spread around their average. On a steep edge of the trace, even a shift of
+1 ns changes the value of a sample a lot, so captures that are not lined up blur their average.
 
 ![The same edge in 16 captures](docs/img/probe_spa_4_align.png)
 
 On the left, the same edge in 16 captures, as they came: they do not fall on top of each other.
-spa.py lines up every capture with the first one; its output calls this the alignment. It uses the 2
-µs right after the trigger, where the chip runs the same instructions in every attempt. It slides
-the capture one sample at a time, up to 8 samples each way, keeps the shift where it matches the
-first capture best over those 2 µs, and refines that shift to a fraction of a sample. Then it slides
-the capture back, working out the values between two samples by drawing a straight line between
-them. On the right, the same 16 captures after that. The median is the middle value once the numbers
-are sorted (with an even count, halfway between the two in the middle). Lined up, the median capture
-was 3.0 mV rms away from the average instead of 3.45 mV.
+spa.py lines up every capture with the first one; its output calls this the alignment. It compares
+both over the 2 µs after the trigger, where the chip runs the same instructions every time, in
+copies that a 40 MHz low-pass filter has cleared of most of the noise and the FM radio. It slides
+one copy up to 8 samples each way, keeps the shift that matches best and refines it to a fraction
+of a sample. Then it shifts the capture back, working out the values between samples with straight
+lines. On the right, the same 16 captures after that. The median is the middle value once the
+numbers are sorted (with an even count, halfway between the two in the middle). Lined up, the median
+capture was 3.3 mV rms away from the average instead of 3.78 mV, most of that drop above 80 MHz,
+where the straight lines smooth the fastest noise. spa.py's shifts spread over 2.3 ns for these 64
+captures, with a standard deviation of 0.6 ns, close to the 2.4 ns and 0.6 ns above, found by lining
+them up with their average, which has little noise.
 
-A ChipWhisperer can take its samples in step with the target's clock. NewAE calls this capture
-synchronous to the target's clock, and says it helps attacks succeed at much lower sampling
-frequencies than a conventional oscilloscope [21]. With an ordinary oscilloscope, we line the
+A ChipWhisperer can take its samples in step with the target's clock. NewAE calls this
+"synchronous to the target's clock" and says it "helps attacks succeed at much lower sampling
+frequencies than a conventional oscilloscope" [21]. With an ordinary oscilloscope, we line the
 captures up in software instead.
 
 From here on in this lesson, every figure shows the captures the way spa.py uses them: lined up,
@@ -989,13 +1062,14 @@ static uint8_t password_ok(void)
 ```
 
 It counts the characters that match, from the first one, and stops at the first one that does not.
-If the first character is wrong, it stops at once. If it is right, the loop goes round once more to
+If the first character is wrong, it stops at once. If it is right, the loop goes around once more to
 look at the second one. Each round takes 10 ticks over its instructions, the steps of the program:
 two loads of 2 ticks each, which fetch a byte from memory into a register, a compare that skips one
 instruction (2 ticks), an add (`subi r24, 0xFF`, which subtracts 255: in a byte that is the same as
 adding 1) and a compare (1 tick each), and the jump back (2 ticks). The tick counts come from the
-datasheet's instruction set summary [8], and the instructions from the firmware itself:
-`avr-objdump -D -m avr5 password_8mhz.hex` lists them. At 8 MHz, 10 ticks are 1.25 µs.
+data sheet's instruction set summary [8], and the instructions from the firmware itself:
+`avr-objdump -D -m avr5 firmware/password/password_8mhz.hex` lists them; avr-objdump comes with
+avr-gcc ("Load the firmware"). At 8 MHz, 10 ticks are 1.25 µs.
 
 All the times in this lesson are for the 8 MHz build in this repository, made with avr-gcc
 14.3.0. The 16 MHz build has a 34-tick pulse (2.125 µs), its right and wrong attempts move apart at
@@ -1010,12 +1084,11 @@ attack does not know it.
 ![A wrong and the right first character](docs/img/probe_spa_5_two_attempts.png)
 
 Two attempts: "a" (wrong) and "d" (right). Here we use what we know of the password, to show the
-idea. Until about 3.4 µs the two lines almost match: the
-chip runs the same instructions. The small differences there come from the data: the character
-it loads, and what the attempt before left in a register (see "Each right character shows up
-later"). At 3.375 µs, 27 ticks after the trigger, the chip compares the first character with
-the password's. From the next tick, 3.5 µs, it runs different instructions: with "d" it goes
-round the loop again, and the lines move apart.
+idea. Until about 3.4 µs the two lines almost match: the chip runs the same instructions. The small
+differences there come from the data: the character it loads, and what the attempt before left in a
+register (see "Each right character shows up later"). At 3.375 µs, 27 ticks after the trigger, the
+chip compares the first character with the password's. From the next tick, 3.5 µs, it runs different
+instructions: with "d" it goes around the loop again, and the lines move apart.
 
 ### Try every candidate
 
@@ -1032,31 +1105,41 @@ with small bumps from the data. The right one, "d", does not.
 ### A score for each candidate
 
 To let the computer choose, we give each candidate a score: how far its difference from the
-reference goes from zero, up or down, added up over 8 µs. The difference of "d" lasts about 6 µs,
-from 3.5 µs to about 9 µs in the figure above; after that, the two traces look the same again, and
+reference goes from zero, up or down, added up over 8 µs. The difference of "d" lasts from
+3.5 µs to about 9 µs in the figure above; after that, the two traces look the same again, and
 more samples would add only noise. For the first character the attack does not know yet where the
 difference starts, so spa.py adds up the 8 µs after the trigger, which hold most of it:
 
 ![The score of each candidate, first character](docs/img/probe_spa_7_scores_first.png)
 
-"d" scores 11.2 times the average wrong candidate: the figure divides each score by that average, so
-11.2 is a ratio. To decide, spa.py takes the scores of the other 35 candidates, their average and
-their standard deviation, and accepts the winner only when it stands more than 5 standard deviations
-above the average of the wrong ones (the dashed line), so that a lucky wrong candidate does not win.
-That count of standard deviations is the sigma that spa.py prints. If no candidate stands out that
-far, it averages twice as many captures and tries again, up to 256, and then stops with an error.
+"d" scores 7.0 times the average wrong candidate: the figure divides each score by that average, so
+7.0 is a ratio. To decide, spa.py takes the scores of the other 35 candidates, their average and
+their standard deviation, and accepts the leader only when it stands more than 5 standard deviations
+above the average of the wrong ones (the dashed line). That count of standard deviations is the
+sigma that spa.py prints. One capture with a burst of noise can still lift a wrong candidate that
+far, so spa.py captures the leader and the reference M more times each, and takes the leader only if
+it again stands more than 5 standard deviations above the others. If no candidate passes both, it
+averages twice as many captures and tries again, up to 256, and then stops with an error. A wrong
+character can pass both by luck, and then the chip stops at it in every attempt of the next
+position, where only noise can win. So when a position has doubled M twice with no winner, spa.py
+goes back and tries the position before it again with that M, at most once for each character it
+takes there. The last character needs no sigma: spa.py takes the one that the chip answers `OK` to.
 
 ### The next character
 
 Now we know the first character. For the second one the reference is "d~" and the candidates
 are "da" to "d9". The first character is right in all of them, so until the second check they
 all run the same instructions. spa.py adds up the score over the 8 µs from the point where the last
-right character showed up. It finds that point in the traces: the first sample from which the
-winner's difference stays more than 5 standard deviations above the other candidates' for one tick:
+right character showed up. It looks for that point in the traces: the first sample from which the
+winner's difference stays more than 5 standard deviations above the other candidates' for one tick.
+The high-pass filter spreads a little of each difference to before its start, and noise moves the
+point too: in the eight runs of "Run the SPA yourself", where it set the next window, it was up to
+0.8 µs early or 1.0 µs late. For the figure below, it came at 3.45 µs, just before "d" showed up at
+3.5 µs, and the 8 µs from there held most of the next character's difference:
 
 ![The score of each candidate, second character](docs/img/probe_spa_8_scores_second.png)
 
-"dr" wins, at 11.4 times the average wrong one. We go on like this, one position at a time.
+"dr" wins, at 12.5 times the average wrong one. We go on like this, one position at a time.
 
 ### Each right character shows up later
 
@@ -1066,18 +1149,18 @@ Each line is a right prefix minus its reference: "d" minus "~", "dr" minus "d~",
 line looks like the one above moved 1.25 µs later: one more round of the loop, 10 ticks. The black
 marks come from the code: 3.5 µs for the first character, plus 1.25 µs for each right character
 before. The bumps near 3 µs, the same in every line, come from the attempt before. When a check
-stops, a register keeps the last byte it compared: the zero that
-ends the text after a right prefix such as "dr", and "~" after its reference "d~". In the next
-attempt the loop loads the first character into that register, and the current depends a little on
-how many 1 bits the register held before: the zero has none, "~" has six. We sent each attempt
-16 times in a row, so the attempt before was the same one. When the whole password is right, the
-chip answers `OK`, and the attack stops.
+stops, a register keeps the last byte it compared: the zero that ends the text after a right prefix
+such as "dr", and "~" after its reference "d~". In the next attempt the loop loads the first
+character into that register, and the current depends a little on how many 1 bits the register held
+before: the zero has none, "~" has six. We sent each attempt 16 times in a row, so the attempt
+before was the same one. When the whole password is right, the chip answers `OK`, and the attack
+stops.
 
 ### The answer leaks too
 
 The chip also hands its answer to its serial port 10 ticks later for each right character, so
-the time of the answer can leak the password too, as in Kocher's timing attacks [5]. This lesson
-looks only at the power.
+the time of the answer can leak the password too, as in Kocher's timing attacks [5]. spa.py does
+not time the answer.
 
 ### Run the SPA yourself
 
@@ -1094,39 +1177,61 @@ at the start of "With only an oscilloscope":
 
 ```
 scope: Siglent Technologies SDS1202X-E over USB (USB0::62701::60986::<serial number>::0::INSTR)
-auto offset, probe at +0 V: -0.084 to +0.040 V (-0.068 to +0.036 V at 0.05 and 99.95 %), the larger peaks negative, 1.9 times the others
+auto offset, probe at +0 V: -0.072 to +0.044 V (-0.064 to +0.036 V at 0.05 and 99.95 %), the larger peaks negative, 2.1 times the others
 auto offset: +0.02 V, the window -0.520 to +0.476 V
-position 0: 'd' at 21.9 sigma, M = 1, 6 s
-position 1: 'r' at 27.8 sigma, M = 1, 5 s
-position 2: '3' at 10.7 sigma, M = 1, 6 s
-position 3: 'g' at 32.6 sigma, M = 1, 5 s
-position 4: 'c' at 22.6 sigma, M = 1, 5 s
-position 5: 'l' at 23.6 sigma, M = 1, 5 s
-position 6: '4' at 30.3 sigma, M = 1, 5 s
+position 0: 'n' at 8.9 sigma and -0.2 on new captures, M = 1, 6 s
+no character stands out at position 0: again with M = 2, 74 captures, about 11 s
+position 0: 'd' at 43.5 sigma and 44.3 on new captures, M = 2, 11 s
+position 1: 'r' at 40.0 sigma and 41.1 on new captures, M = 2, 11 s
+position 2: '3' at 11.7 sigma and 12.0 on new captures, M = 2, 11 s
+position 3: 'g' at 4.8 sigma, M = 2, 11 s
+no character stands out at position 3: again with M = 4, 148 captures, about 22 s
+position 3: 'g' at 9.5 sigma and 10.4 on new captures, M = 4, 23 s
+position 4: 'c' at 18.7 sigma and 18.7 on new captures, M = 4, 23 s
+position 5: 'l' at 51.2 sigma and 52.5 on new captures, M = 4, 23 s
+position 6: '4', and the target answered OK, M = 4, 21 s
 password: dr3gcl4
-259 captures in 39 s
-alignment: the captures moved up to 3.60 ns, with a standard deviation of 1.15 ns
+963 captures in 140 s
+alignment: the captures moved up to 1.38 ns, with a standard deviation of 0.57 ns
 ```
 
-The two `auto offset` lines come first: spa.py takes a few captures, sees how far the signal goes up
+The two `auto offset` lines come next: spa.py takes a few captures, sees how far the signal goes up
 and down, and moves the oscilloscope's offset so that the signal sits in the middle of what it can
-record, whichever way the signal points. Then comes one line for each position of the password,
+record, whichever way the signal points. Then come the lines of each position of the password,
 counted from 0: position 0 is the first character. M is the number of captures averaged for each
-attempt, and sigma counts the standard deviations by which the winner stands above the others. The
-259 captures are 7 positions of 37 attempts each, the reference and the 36 candidates.
+attempt, and sigma counts the standard deviations by which the leader stands above the others. The
+line of the last position gives no sigma: the chip answered `OK` to that character. Each position
+takes M captures of each of its 37 attempts, the reference and the 36 candidates. At every position
+but the last, when the leader stands above 5 sigma, spa.py captures it and the reference M more
+times each. So at M = 1 the 7 characters take 7 × 37 + 6 × 2 = 271 captures, the fewest a run can
+take for this password.
 
-In the `auto offset` lines, "probe" means the few trial captures that spa.py takes first, not the
-10X probe, and "the larger peaks negative, 1.9 times the others" means that the trial captures reach
-1.9 times further below their middle than above it. The range in brackets leaves out the 0.05 %
-lowest and the 0.05 % highest samples. A position line under 5 sigma, followed by
-`no character stands out`, is only the leader so far, and spa.py doubles M for that position and the
-ones after it.
+In the `auto offset` lines, "probe at +0 V" means the few trial captures that spa.py takes first, at
+an offset of 0 V, not the 10X probe. The range in parentheses leaves out their 0.05 % lowest and
+0.05 % highest samples, and "the larger peaks negative, 2.1 times the others" means that this range
+goes 2.1 times as far below the median of their samples as above it. A position line gives the
+leader's sigma and, when that is above 5, its sigma on new captures. A line with either under 5,
+followed by `no character stands out`, gives only the leader so far: spa.py doubles M for that
+position and the ones after it, or goes back one position (`position 1 again with M = 4`). In the
+run above a wrong `n` led position 0 at 8.9 sigma but reached only -0.2 on new captures, so spa.py
+tried that position again at M = 2, where `d` led at 43.5 sigma. At position 3 the right `g` led at
+only 4.8 sigma, and M went to 4 for the rest of the run: 963 captures in all.
 
 We ran spa.py four times in a row on that bench: with `--low-pass`, without it twice, then with it
 again, so that a change that builds up slowly on the bench would affect the runs with and without it
-alike. With the option every position passed at M = 1, at 7.5 to 32.6 sigma: 259 captures in 39 s
-and in 38 s. Without it, in each run one position fell short at M = 1, and spa.py went on at M = 2:
-555 captures in 79 s and 407 in 58 s.
+alike. Two hours later, after other tests and with the probe hooked on again, we ran all four once
+more; the run above is the first of those. Every run found the password: with the option, 425 and
+581 captures the first time and 963 and 579 the second; without it, 2,271 and 1,893, then 503 and
+1,197. Between the two sets the FM radio in the probe's captures fell by half ("The filter"). Five
+times a wrong character stood above 5 sigma at M = 1, at 5.6 to 8.9, but reached only -0.6 to 0.5
+on new captures, so spa.py did not take it.
+
+On that bench we also ran the lesson's command on five passwords that nobody knew. A script of ours
+drew each one at random, 4 to 12 characters from `a` to `z` and `0` to `9`, built it with the
+Makefile of [firmware/password/](firmware/password/) and wrote down only its SHA-256; we did not
+open the .hex files, which only avrdude read, to load the chip. spa.py found all five, with 154 to
+696 captures in 23 s to 103 s: the chip answered `OK` to each, and the SHA-256 of each password
+matched the one written down.
 
 When the run ends, the oscilloscope shows the last capture, with the settings spa.py gave it:
 
@@ -1140,7 +1245,8 @@ as they are.
 
 If it does not work:
 
-- Ctrl+C stops a run after the capture in progress.
+- Ctrl+C stops a run after the capture in progress. Before you move a probe or a clip, unplug the
+  serial adapter from the PC ("Good habits").
 - If the `auto offset` line ends with a warning that the traces span only a few codes, check that
   the probe's hook holds the metal of T.VCC ("The probes").
 - If spa.py's output mentions `a larger volts per division`, the signal went past the edge of the
@@ -1148,10 +1254,18 @@ If it does not work:
   `--volts-per-div 0.2`, one step above the 0.1 that `--probe` sets. Use the option, not the
   oscilloscope's scale knob: spa.py sets the scale itself. cpa.py warns the same way and takes the
   same option.
-- If spa.py says there is no trigger, check the probe on PC0 and on EXT.
-- If M keeps doubling, check that you gave `--low-pass`: without it, M went to 2 in our runs above,
-  and to 16 on an earlier day ("What the probe sees"). If it keeps doubling with `--low-pass` too,
-  check that the probe's hook holds the metal of the test point ("The probes").
+- If spa.py says there is no trigger, check the trigger probe on PC0 and on EXT.
+- If spa.py stops with `at the end of the search`, check that the probe's hook holds the metal of
+  T.VCC, then the trigger probe on PC0 and on EXT, with its ground clip on GND. In our runs spa.py
+  stopped with that message when the signal was weak, when we had just moved the 10X probe's tip,
+  and when the trigger probe had worked loose, which moved captures farther than the 8 samples
+  (16 ns) that spa.py slides a capture each way. The template in that message is the first
+  capture, which spa.py lines the others up with ("Lining up the captures").
+- If M keeps doubling, check that you gave `--low-pass`: in our runs above M went up to 8 without
+  it, and up to 4 with it. If it keeps doubling with `--low-pass` too, check that the probe's switch
+  is at 10X and its hook holds the metal of the test point ("The probes"), and try the ground spring
+  or the coax cable, which pick up less FM radio ("Less noise: a ground spring or a coax cable").
+- "Setup problems we met" has more of what went wrong on our bench.
 
 spa.py does all the steps above:
 
@@ -1163,9 +1277,10 @@ spa.py does all the steps above:
 3. For each position it captures the reference and the 36 candidates, M times each (M is 1 to start
    with). It lines up each capture, averages the M captures of each attempt, filters the average and
    gives each candidate its score over 8 µs.
-4. It keeps the winner when it stands more than 5 standard deviations above the others; if not, it
-   doubles M and tries the position again.
-5. It stops when the chip answers `OK`.
+4. It keeps the leader when it stands more than 5 standard deviations above the others, and again on
+   new captures of it and of the reference; if not, it doubles M and tries the position again. After
+   two doublings with no winner, it goes back and tries the position before again.
+5. It takes the last character when the chip answers `OK` to it, and stops.
 
 `--averages M` starts with more captures per attempt. `--raw` leaves out the alignment and the
 high-pass filter, and `--low-pass` adds the low-pass filter; both filters are in "The filter", and
@@ -1179,27 +1294,28 @@ Eric Brier, Christophe Clavier and Francis Olivier described CPA in 2004 [7], an
 the DPA of Kocher, Jaffe and Jun [6]. In the SPA lesson the path of the code gave the password away.
 Our AES code encrypts with the same instructions whatever the key and the message, the plaintext, so
 its path gives nothing away. What the key changes is the data the chip moves, and the data changes
-the chip's current a little: too little to read in one capture. So we capture the chip encrypting
-many random messages, and let statistics find the key. Each message is different on purpose: the
-attack looks for the current going up and down with the data, and with the same message every time
-the data would never change.
+the chip's current a little: too little to read the key in one capture. So we capture the chip
+encrypting many random messages, and let statistics find the key. Each message is different on
+purpose: the attack looks for the current going up and down with the data, and with the same
+message every time the data would never change.
 
 In this lesson the chip encrypts with AES-128 and a key that the attack does not know, and we find
 all 16 bytes of the key, one byte at a time.
 
 ### AES in a few lines
 
-AES-128 [22] turns a 16-byte message, the plaintext, into a 16-byte ciphertext, with a 16-byte key.
-It keeps the 16 bytes in a grid of 4 rows and 4 columns, filled one column at a time: bytes 0 to 3
-make the first column, bytes 4 to 7 the second, and so on. It works on them in 10 rounds. Before
-round 1, AddRoundKey XORs each byte of the plaintext with the byte of the key in the same place. XOR
-(exclusive or) compares two bytes bit by bit: a bit of the result is 1 where the two bits differ.
-Round 1 starts with SubBytes, which replaces each byte with its entry in a fixed table of 256 bytes,
-the S-box. Then ShiftRows leaves the first row, bytes 0, 4, 8 and 12, where it is, and moves the
-second row one place to the left, the third row two places and the fourth row three: a byte that
-goes out on the left comes back in on the right. MixColumns mixes the four bytes of each column,
-and AddRoundKey XORs in the next round key, 16 bytes that AES makes from the key for each round.
-The other rounds repeat these steps, and the last one leaves out MixColumns.
+AES-128 [22], the Advanced Encryption Standard with a key of 16 bytes, 128 bits, turns a 16-byte
+message, the plaintext, into a 16-byte ciphertext. It keeps the 16 bytes in a grid of 4 rows and 4
+columns, filled one column at a time: bytes 0 to 3 make the first column, bytes 4 to 7 the second,
+and so on. It works on them in 10 rounds. Before round 1, AddRoundKey XORs each byte of the
+plaintext with the byte of the key in the same place. XOR (exclusive or) compares two bytes bit by
+bit: a bit of the result is 1 where the two bits differ. Round 1 starts with SubBytes, which
+replaces each byte with its entry in a fixed table of 256 bytes, the S-box. Then ShiftRows leaves
+the first row, bytes 0, 4, 8 and 12, where it is, and moves the second row one place to the left,
+the third row two places and the fourth row three: a byte that goes out on the left comes back in on
+the right. MixColumns mixes the four bytes of each column, and AddRoundKey XORs in the next round
+key, 16 bytes that AES makes from the key for each round. The other rounds repeat these steps, and
+the last one leaves out MixColumns.
 
 So after SubBytes, byte 0 of the chip's data is:
 
@@ -1218,16 +1334,16 @@ to be read, and the program around it, [aes.c](firmware/aes/aes.c). It prints `a
 `pt: `. Send it a line of 32 hexadecimal digits, the 16 bytes of a plaintext, and it answers with
 the ciphertext, also in 32 hexadecimal digits; it skips an empty line, and answers `ERR` to any
 other line. Just before it encrypts, it raises PC0 for 2.25 µs, the trigger, as the password
-firmware does. All the times in this lesson are for the 8 MHz build.
+firmware does. All the times in this lesson are for the 8 MHz build, made with avr-gcc 14.3.0.
 
 Its S-box is the standard's table, its steps follow sections 5.1 and 5.2 of the standard [22], and
 it computes MixColumns the way the AES proposal shows for 8-bit processors [23]. We checked it
 against NIST's 284 known answer tests for AES-128 [24], inputs whose right outputs NIST publishes,
 the example in Appendix B of the standard, and 100,000 random keys and plaintexts against another
 AES library, PyCryptodome [25]: every answer was right. We also ran the .hex files in a cycle
-simulator, a program that executes the chip's instructions and counts every tick: 200 random
-plaintexts each, every ciphertext right, and every encryption of the 8 MHz build took the same
-5,648 ticks from the trigger to the first byte of the answer.
+simulator of ours, not in this repository, which executes the chip's instructions and counts every
+tick: 200 random plaintexts each, every ciphertext right, and every encryption of the 8 MHz build
+took the same 5,648 ticks from the trigger to the first byte of the answer.
 
 The key built into the firmware is `dr3gcl4-40c3-key`: 16 characters, so 16 bytes. The attack does
 not know it.
@@ -1259,18 +1375,18 @@ and the figure below shows that this works on our chip.
 
 Here we cheat once, to show the idea. We know the key, so for each of 3,000 captures we work out
 byte 0's S-box result and count its 1 bits. Each dot is one capture: its count of 1 bits, and the
-value of its trace at 31.54 µs, where the right guess correlates most, about four ticks after the
+value of its trace at 31.54 µs, where the traces follow the counts best, about four ticks after the
 chip looks up byte 0. The red line joins the average of each column: each 1 bit makes the dip about
-1.5 mV deeper. More current pulls T.VCC down, so more 1 bits make a deeper dip. Most captures land
+1.4 mV deeper. More current pulls T.VCC down, so more 1 bits make a deeper dip. Most captures land
 in the middle columns: of the 256 values of a byte, 70 have four 1 bits, and only one has none.
 
-Around the average of their column, the dots spread with a standard deviation of 2.2 mV: the noise
+Around the average of their column, the dots spread with a standard deviation of 2.8 mV: the noise
 is bigger than the difference one bit makes. That is why one capture cannot tell you the bits. Many
-captures can: each red dot is the average of one column, and in an average the noise cancels out, as
-in the SPA lesson (see "Noise, and why we average"), while the step of about 1.5 mV for each bit
-stays. The attack cannot average all its captures as the SPA did, because each capture has its own
-plaintext, and that average would wash out the data too. It keeps every capture and compares them
-with its guesses.
+captures can: each red dot is the average of one column, and in an average most of the noise cancels
+out, as in the SPA lesson (see "Noise, and why we average"), while the step of about 1.4 mV for each
+bit stays. The attack cannot average all its captures as the SPA did, because each capture has its
+own plaintext, and that average would wash out the data too. It keeps every capture and compares
+them with its guesses.
 
 ### Guess, predict, compare
 
@@ -1291,34 +1407,34 @@ guesses.
 
 ![The correlation of each guess](docs/img/probe_cpa_3_correlation.png)
 
-The right guess, 0x64 (the letter "d"), reaches -0.69 at 31.54 µs. It is negative because more
-current pulls T.VCC down, so more 1 bits make a deeper dip. Near 50 µs, while MixColumns works on
-the column of four bytes that holds byte 0, it swings from -0.63 to +0.38. The sign changes from one
+The right guess, 0x64 (the letter "d"), reaches -0.59 at 31.54 µs. It is negative because more
+1 bits make a deeper dip, as in "The power follows the data". Near 50 µs, while MixColumns works on
+the column of four bytes that holds byte 0, it swings from -0.54 to +0.29. The sign changes from one
 moment to the next, so cpa.py looks at the size of the correlation, |r|; that way it also works
 whichever way the signal points.
 
 The 255 wrong guesses (gray) stay within about 0.2 of zero. Part of that comes by chance: with 3,000
 captures and 17,500 samples, a wrong guess finds a little correlation somewhere. With fewer captures
 chance gives more: with the 300 traces of the run in "Run the CPA yourself", the best wrong guess of
-byte 0 reached 0.30. Part comes from other values the chip handles. Near 8 µs, where the chip XORs
-the plaintext byte with the key byte, the predictions of some wrong guesses resemble that XOR a
-little. Near 31 µs and 50 µs, where the right guess peaks, they resemble the right predictions a
-little (see "Why after the S-box").
+byte 0 reached 0.28. Part comes from other values the chip handles. From 7.5 µs to 9.5 µs, where the
+chip works on the plaintext byte and its XOR with the key byte, the predictions of some wrong
+guesses resemble those values a little. Near 31 µs and 50 µs, where the right guess peaks, they
+resemble the right predictions a little (see "Why after the S-box").
 
 ### The right guess stands out
 
 ![The largest |r| of each guess](docs/img/probe_cpa_4_guesses.png)
 
 For each guess cpa.py keeps the largest |r| anywhere in the capture, and picks the guess with the
-largest of all. For byte 0 that is 0x64, at 0.69; the best wrong guess, 0xa5, reaches 0.20.
+largest of all. For byte 0 that is 0x64, at 0.59; the best wrong guess, 0xC3, reaches 0.19.
 
 ### Why after the S-box
 
-The XOR before the S-box leaks even more: the 1 bits of plaintext[0] XOR key[0] reach |r| = 0.925 at
-8.54 µs. But for that value the guess with every bit flipped, 0x9b, predicts exactly 8 minus the
-right count, so its |r| is exactly the same, 0.925, and the attack cannot tell the two apart. A
-guess one bit away from the right one predicts counts that differ by just 1, and reaches 0.63 to
-0.72. The S-box scrambles its input: flip one bit of the input and, on average, about 4 of the 8
+The XOR before the S-box leaks even more: the 1 bits of plaintext[0] XOR key[0] reach |r| = 0.840 at
+8.54 µs. But for that value the guess with every bit flipped, 0x9B, predicts exactly 8 minus the
+right count, so its |r| is exactly the same, 0.840, and the attack cannot tell the two apart. A
+guess one bit away from the right one predicts counts that differ by just 1, and reaches 0.57 to
+0.65. The S-box scrambles its input: flip one bit of the input and, on average, about 4 of the 8
 bits of the output change. So the predictions of a wrong guess hardly resemble the right ones: for
 any key, their correlation with the right ones is between -0.23 and +0.19.
 
@@ -1329,27 +1445,30 @@ cpa.py does the same for each of the 16 key bytes: plaintext byte 1 for key byte
 ![Each byte leaks when the chip works on it](docs/img/probe_cpa_5_each_byte.png)
 
 Each row is the correlation of the right guess of one byte. Each row has its own vertical scale, so
-that its peak fills the row: the number next to it is its real peak, from 0.30 for byte 1 to 0.82
-for byte 12, so the heights of the rows cannot be compared. The marks come from the cycle simulator:
+that its peak fills the row: the number next to it is its real peak, from 0.30 for bytes 1 and 6 to
+0.74 for byte 15, so the rows' heights cannot be compared. The marks come from the cycle simulator:
 when the chip looks up the byte in the S-box, when it stores the result in memory, and when
 MixColumns reads it again. Bytes 0, 4, 8 and 12 stay where they are in ShiftRows, so the chip stores
 them right after the lookup. It keeps the others in its registers until it stores them in their new
-places, from 43.5 µs to 46.25 µs. Six bytes peak within 0.3 µs after a mark. The others peak later,
-up to 6.5 µs after their last mark: the simulator marks only the loads and stores, and the chip also
-uses the values inside its registers. cpa.py takes whichever moment leaks most. That is why the
-capture goes on to 65 µs: cut at 44 µs, right after the lookups, the same captures gave no key, even
-all 3,000 of them, with five bytes still wrong.
+places, from 43.5 µs to 46.25 µs. Bytes 1, 6, 11 and 12 end up in the last column, which MixColumns
+reads at about 71 µs, after the capture ends, so their rows have no triangle. Six bytes peak within
+0.3 µs after a mark. The others peak later, up to 6.5 µs after the last mark before their peak: the
+simulator marks only the loads and stores, and most of these bytes peak while MixColumns works on
+their new column, or right after it loads other bytes into the registers that held them. Bytes 1 and
+6 peak when no instruction reads or writes their value, and we have not found why. cpa.py takes
+whichever moment leaks most. That is why the capture goes on to 65 µs: cut at 44 µs, right after the
+lookups, the same captures gave no key, even all 3,000 of them, with four bytes still wrong.
 
-Byte 1 leaks least: with all 3,000 captures, its right guess reaches 0.30, and the best wrong guess
-0.20.
+Bytes 1 and 6 leak least: with all 3,000 captures, the right guess of each reaches 0.30, and the
+best wrong guess 0.18.
 
 ### How many captures
 
-On our board, with cpa.py's alignment and both filters, the whole key took from 150 to 700 captures,
-a few hundred most of the time, depending on luck and on the noise. After every 50 new captures,
-cpa.py runs the attack on all the captures so far. It stops as soon as the key it found encrypts the
-first plaintext to the ciphertext the chip answered: if that works, the key is right, and nobody had
-to know it in advance.
+In the two sets of 3,000 captures below, taken on our board one evening, with cpa.py's alignment and
+both filters, the whole key took from 200 to 600 captures, depending on luck and on the noise. After
+every 50 new captures, cpa.py runs the attack on all the captures so far. It stops as soon as the
+key it found encrypts the first plaintext to the ciphertext the chip answered: if that works, the
+key is right, and nobody had to know it in advance.
 
 ![How many captures it takes](docs/img/probe_cpa_6_how_many.png)
 
@@ -1358,38 +1477,41 @@ sets of 3,000 captures and ran cpa.py's attack on each set 20 times, each time w
 a new random order, lined up and filtered as cpa.py does, with `--low-pass` and without it. Each
 line of the figure is the average, over the 20 orders, of how many key bytes were right: it reaches
 16 only when every order has the whole key. Most bytes come out quickly: with 100 captures, on
-average 11.5 of the 16 were right with `--low-pass`, and 9.3 without it.
+average 11.0 of the 16 were right with `--low-pass`, and 8.8 without it.
 
-With `--low-pass`, cpa.py needed a median of 275 captures for the whole key in the first set, from
-200 to 450 depending on the order, and 300 in the second, from 150 to 700. Without it, the medians
-were 300 and 350, from 200 to 400 and from 200 to 750. The 20 orders shuffle the same 3,000
-captures, so they share that set's noise: a new run brings new noise and can need more, as one run
-through our pickup did ("The CPA through the pickup"). The run of "Run the CPA yourself", with
-`--low-pass`, found the key with 300 traces.
+With `--low-pass`, cpa.py needed a median of 300 captures for the whole key in the first set, from
+200 to 600 depending on the order, and 300 in the second, from 200 to 500. Without it, the medians
+were 400 and 375, from 300 to 500 and from 250 to 550. The 20 orders shuffle the same 3,000
+captures, so they share that set's noise: a new run brings new noise, and can need more captures
+than any of them. The run of "Run the CPA yourself", with `--low-pass`, found the key with 300
+traces, and the same command without it, run right after, with 400 ("What the probe sees"). "The
+setups side by side" compares the CPA eight ways on another of our boards.
 
 ### The place of the right guess
 
 To follow an attack while the captures add up, sort the 256 guesses of a key byte by their largest
 |r|, from the largest down, and find the place of the right one, counted from 0: the number of
-guesses ahead of it. That place is the partial guessing entropy, PGE, partial because it looks at
-one byte, a part of the key; we count it as ChipWhisperer's analyzer does [4]. Its name comes from
-the guessing entropy, which J. L. Massey defined in 1994 [26] and Standaert, Malkin and Yung use to
-rate side-channel attacks: the average number of key candidates still to try after an attack [27].
-A PGE of 0 means the guess with the largest |r| is the right one, and that is when a byte counts as
-right in the figure above. Only someone who knows the key can work it out, so it is for studying an
-attack: cpa.py does not know the key, and checks the whole key with a plaintext and its ciphertext
-instead.
+guesses ahead of it. ChipWhisperer's analyzer calls that place the partial guessing entropy, PGE,
+partial because it looks at one byte, a part of the key, and we count it the same way [4]. Its name
+comes from the guessing entropy, which J. L. Massey defined in 1994 [26] and Standaert, Malkin and
+Yung use to rate side-channel attacks: the average number of key candidates still to try after an
+attack [27]. A PGE of 0 means the guess with the largest |r| is the right one, and that is when a
+byte counts as right in the figure above. Only someone who knows the key can work it out, so it is
+for studying an attack: cpa.py does not know the key, and checks the whole key with a plaintext and
+its ciphertext instead.
 
 ![The place of the right guess](docs/img/probe_cpa_7_pge.png)
 
 The figure follows the 16 key bytes in the first set, with the captures in the order they were
 taken, with `--low-pass` on the left and without it on the right. We worked the places out every 10
 captures up to 100, every 25 up to 200 and every 50 up to 1,000. With 10 captures the right guesses
-are anywhere in the list: their places average 111 with `--low-pass` and 123 without it, a little
-below the 127.5 that random guesses would average (halfway between places 0 and 255). With few
-captures a place jumps around by chance, then the places fall. With `--low-pass`, byte 1 is the
-slowest: it reaches 0 at 150 captures, slips back to place 3 at 175 and place 2 at 200, and is at 0
-from 250 on. Without it, bytes 1, 2 and 13 are the last, all at 0 from 300 on.
+are anywhere in the list: their places average 130 with `--low-pass` and 98 without it, against
+the 127.5 that random guesses would average (halfway between places 0 and 255). With few captures a
+place jumps around by chance, then the places fall. With `--low-pass`, bytes 1 and 2 are the last to
+stay at 0: byte 1 first reaches 0 at 100 captures, slips back more than once, as far as place 6 at
+175, and is at 0 from 300 on, as byte 2 is. Without it, byte 9 is the last: still at place 155 at
+200 captures, it is at place 1 at 300 and place 2 at 350, too little to see in the figure, and at 0
+from 400 on.
 
 ### Run the CPA yourself
 
@@ -1409,14 +1531,15 @@ cd ..\..
 ```
 
 On Linux and macOS the folders are `firmware/aes` and `../..`. When it works, avrdude ends with
-`2260 bytes of flash verified` and `Avrdude done. Thank you.`. On an Arduino UNO, load
-`aes_16mhz.hex` at 115200 instead. We have run that build at 16 MHz and 5 V. Without a bootloader,
-use the USBasp as "Load the firmware" says, from `firmware\aes` and with `aes_8mhz.hex` in place of
-`password_8mhz.hex`: the command writes the fuses and erases the whole flash too.
+`2260 bytes of flash verified` and `Avrdude done.  Thank you.`. On an Arduino UNO, load
+`aes_16mhz.hex` at 115200 baud instead. We have run that build at 16 MHz and 5 V. Without a
+bootloader, use the USBasp as "Load the firmware" says, from `firmware\aes` and with `aes_8mhz.hex`
+in place of `password_8mhz.hex`: the command writes the fuses and erases the whole flash too.
 
-To build them yourself, in `firmware/aes/`, `make` writes both .hex files again, and
-`make KEY=abcdefghij012345` builds them with another key, of 16 characters from `a` to `z`, `0` to
-`9` and `-`. Without make, run these four lines there, with your key in place of `dr3gcl4-40c3-key`:
+To build them yourself you need avr-gcc 8 or newer and AVR-LibC [17]. In `firmware/aes/`, `make`
+writes both .hex files again, and `make KEY=abcdefghij012345` builds them with another key, of 16
+characters from `a` to `z`, `0` to `9` and `-`. Without make, run these four lines there one at a
+time, with your key in place of `dr3gcl4-40c3-key`, and stop at the first error:
 
 ```
 avr-gcc -mmcu=atmega328p -O2 -Wall -Wextra -std=gnu11 -DKEY=dr3gcl4-40c3-key -DF_CPU=8000000UL -o aes_8mhz.elf aes.c aes128.c
@@ -1426,16 +1549,20 @@ avr-objcopy -O ihex -R .eeprom aes_16mhz.elf aes_16mhz.hex
 ```
 
 The chip talks at 38400 baud, 8N1. Check it as in "Check the chip". With DTR wired straight, open
-miniterm with `--dtr 0`: nothing shows at first; type 32 hexadecimal digits and press Enter (nothing
-shows while you type), and it answers the ciphertext, then `pt: `. On Linux and macOS, opening the
-port may restart the chip, and then `aes` and `pt: ` show first. With a 100 nF capacitor on DTR, the
-chip prints `aes` and then `pt: ` when the port opens; wait for `pt: `. With the key above, 32 zeros
+miniterm with `--dtr 0`: the chip sends nothing at first; type 32 hexadecimal digits and press Enter
+(nothing shows while you type), and it answers the ciphertext, then `pt: `. Backspace does not
+erase: it reaches the chip as one more character, and the chip answers `ERR`. On Linux and macOS,
+opening the port may restart the chip, and then `aes` and `pt: ` show about 2 s later: wait 2 s
+before you type. With a 100 nF capacitor on DTR, open miniterm without `--dtr 0`: the chip prints
+`aes` and then `pt: ` about 2 s after the port opens; wait for `pt: `. With the key above, 32 zeros
 give `b55522f3dd5d9d20324cd8b80f508af8`. Close miniterm before you run cpa.py.
 
 #### Run the attack
 
-On an earlier day, without `--low-pass`, the default of 1,000 traces was not enough on our board
-("What the probe sees"), so give cpa.py more. From the `rfsnitch` folder:
+Without `--traces`, cpa.py stops at 1,000 traces if the key has not checked out by then. On another
+board of ours, with the probe's long ground clip, it needed 1,500 traces without `--low-pass` and
+400 with it, one run each ("A second board, with only C1 on its supply"), so leave it room on a
+noisier bench. From the `rfsnitch` folder:
 
 ```
 venv\Scripts\python cpa.py --port COM5 --probe --low-pass --traces 10000 --every 100
@@ -1444,259 +1571,240 @@ venv\Scripts\python cpa.py --port COM5 --probe --low-pass --traces 10000 --every
 `--every 100` runs the attack every 100 traces in place of 50: each attack takes all the traces so
 far, so fewer attacks save time, and the run prints half the lines. If the key has not checked out
 at 10,000 traces, cpa.py stops and says so. We have not timed a run that goes to 10,000 traces, and
-with `--low-pass` ours stopped far earlier. Near the end it needs about 2 GB of memory: each trace
-is 17,500 samples of 4 bytes, so 10,000 of them take 0.7 GB, and cpa.py holds three copies of them
-during each attack. A real run on our board, the bench of the photo at the start of "With only an
-oscilloscope". cpa.py calls each capture a trace:
+with `--low-pass` ours stopped far earlier. One of our runs without it found the key with 3,400
+traces in 661 s ("Noise on purpose: the LED"). A run to 10,000 traces needs about 2 GB of memory
+near its end: each trace is 17,500 samples of 4 bytes, so 10,000 of them take 0.7 GB, and cpa.py
+holds three copies of them during each attack. This is a real run on our board, the bench of the
+photo at the start of "With only an oscilloscope". cpa.py calls each capture a trace:
 
 ```
 scope: Siglent Technologies SDS1202X-E over USB (USB0::62701::60986::<serial number>::0::INSTR)
-auto offset, probe at +0 V: -0.104 to +0.040 V (-0.088 to +0.028 V at 0.05 and 99.95 %), the larger peaks negative, 1.9 times the others
+auto offset, probe at +0 V: -0.104 to +0.048 V (-0.088 to +0.032 V at 0.05 and 99.95 %), the larger peaks negative, 1.7 times the others
 auto offset: +0.02 V, the window -0.520 to +0.476 V
-100 traces: 6472e867636c302d340763332d6b6579 does not check out, 16 s
-200 traces: 64723367636c342d341463332d6b6579 does not check out, 33 s
-300 traces: 64723367636c342d343063332d6b6579 checks out, 49 s
+100 traces: 64c6d767636c692d340263332dc56579 does not check out, 17 s
+200 traces: 64723367636c342d345b63332d6b6579 does not check out, 33 s
+300 traces: 64723367636c342d343063332d6b6579 checks out, 50 s
 byte  guess  peak |r|  best wrong  at (us)
-   0     64     0.756       0.302    31.54
-   1     72     0.403       0.294    37.78
-   2     33     0.306       0.275    64.67
-   3     67     0.478       0.296    56.41
-   4     63     0.632       0.307    34.78
-   5     6c     0.457       0.275    49.92
-   6     34     0.369       0.299    49.67
-   7     2d     0.459       0.268    47.16
-   8     34     0.643       0.290    38.04
-   9     30     0.371       0.306    58.05
-  10     63     0.766       0.312    51.54
-  11     33     0.543       0.301    47.03
-  12     2d     0.783       0.285    41.29
-  13     6b     0.450       0.302    44.17
-  14     65     0.706       0.288    59.68
-  15     79     0.742       0.303    46.54
+   0     64     0.641       0.284    50.05
+   1     72     0.368       0.285    41.07
+   2     33     0.389       0.279    64.68
+   3     67     0.447       0.307    56.53
+   4     63     0.578       0.349    34.80
+   5     6c     0.468       0.334    49.92
+   6     34     0.367       0.293    36.80
+   7     2d     0.518       0.298    47.17
+   8     34     0.715       0.283    38.04
+   9     30     0.335       0.272    56.02
+  10     63     0.751       0.309    51.54
+  11     33     0.504       0.290    47.04
+  12     2d     0.788       0.315    41.29
+  13     6b     0.335       0.302    44.19
+  14     65     0.764       0.335    59.68
+  15     79     0.791       0.285    46.54
 key: 64723367636c342d343063332d6b6579
 key as text: dr3gcl4-40c3-key
-found with 300 traces in 49 s
-alignment: the captures moved up to 5.72 ns, with a standard deviation of 2.41 ns
+found with 300 traces in 50 s
+alignment: the captures moved up to 7.31 ns, with a standard deviation of 2.58 ns
 ```
 
 Each line that starts with a number of traces is one attack: the key it found, and whether that key
 encrypts the first plaintext to the ciphertext the chip sent. The table gives, for each byte of the
-key, the guess, its largest |r|, the largest |r| of the 255 wrong guesses, and when the peak came.
+key, the guess, its largest |r|, the largest |r| of the 255 other guesses, and when the peak came.
 With 300 traces, chance gives the wrong guesses more correlation than with 3,000: the best wrong
-guess of each byte reached 0.27 to 0.31 here. The key bytes are the characters of
-`dr3gcl4-40c3-key`: 0x64 is "d", 0x72 is "r", and so on. Each key in the attack lines is 16 pairs of
-hexadecimal digits, byte 0 first.
+guess of each byte reached 0.27 to 0.35 here. Byte 0 peaked at 50.05 µs, while MixColumns works on
+its column; with the 3,000 captures of "Guess, predict, compare" it peaked at 31.54 µs. The key
+bytes are the characters of `dr3gcl4-40c3-key`: 0x64 is "d", 0x72 is "r", and so on. Each key in
+the attack lines is 16 pairs of hexadecimal digits, byte 0 first. With `--every 100`, the run above
+checked the key only at 100, 200 and 300 traces: the same captures, attacked every 50, gave the key
+with 250.
 
-If it does not work, check the same things as for spa.py ("Run the SPA yourself"): the hook on the
-metal of T.VCC, `--low-pass`, and the warning of `a larger volts per division`, which cpa.py gives
-too.
+If it does not work, check the same things as for spa.py ("Run the SPA yourself"): the probe's
+switch at 10X, the hook on the metal of T.VCC, `--low-pass`, and the warning of
+`a larger volts per division`, which cpa.py gives too. "Setup problems we met" has more of what
+went wrong on our bench.
 
 cpa.py does all the steps above:
 
 1. It finds the oscilloscope, resets the chip and waits for its `aes` line.
 2. It sets up the oscilloscope: with `--probe`, channel 1 in AC coupling, the probe at 10X and 0.1 V
-   per division, 20 MHz bandwidth limit, 5 µs per division and 14,000 points. The SDS1202X-E then
-   samples at 250 MSa/s over its 14 divisions, 70 µs, which makes 17,500 samples, from 5 µs before
-   the trigger to 65 µs after it. The trigger is on EXT, rising, at 0.15 V. It centers the offset on
-   a few captures of the target.
+   per division, 20 MHz bandwidth limit, 5 µs per division and a memory depth of 14,000 points. The
+   SDS1202X-E then samples at 250 MSa/s over its 14 divisions, 70 µs, and keeps 17,500 samples, more
+   than the 14,000 asked for, as its screen shows (`Curr 17.5kpts`), from 5 µs before the trigger to
+   65 µs after it. The trigger is on EXT, rising, at 0.15 V. It centers the offset on a few captures
+   of the target.
 3. It sends a new random plaintext for each capture, and keeps the trace with its plaintext and the
    chip's ciphertext. It lines up each capture with the first one and filters it, with the low-pass
    filter too when `--low-pass` asks for it.
 4. Every 50 captures, or every N with `--every N`, it runs the attack on all the captures so far,
    and stops as soon as the key checks out, or at 1,000 captures, or at N with `--traces N`.
 
-`--traces N` uses at most N traces, and `--every N` runs the attack every N traces. `--raw` leaves
-out the alignment and the high-pass filter, and `--low-pass` adds the low-pass filter; both filters
-are in "The filter" in the SPA lesson, and cpa.py stops with a message if you give `--raw` and
-`--low-pass` together. `--save FILE` keeps the traces as cpa.py attacked them in a new NumPy file.
-`--load FILE` runs the attack again on such a file, with no oscilloscope or chip; it refuses
-`--low-pass`, since the file holds its traces filtered as in their own run. Ctrl+C stops a run
-after the capture in progress. `venv\Scripts\python cpa.py --help` lists the others.
+`--raw` leaves out the alignment and the high-pass filter, and `--low-pass` adds the low-pass
+filter; both filters are in "The filter" in the SPA lesson, and cpa.py stops with a message if you
+give `--raw` and `--low-pass` together. `--save FILE` keeps the traces as cpa.py attacked them in a
+new NumPy file. `--load FILE` runs the attack again on such a file, with no oscilloscope or chip; it
+refuses `--low-pass`, since the file holds its traces filtered as in their own run. Ctrl+C stops a
+run before its next capture, so cpa.py may finish an attack first.
+`venv\Scripts\python cpa.py --help` lists the others.
 
 ## Experiments with the probe
 
 The lessons ran on the kit as NewAE ships it, with the probe's long ground clip. This part tries
-other days, points, boards and probes, and looks at what the captures show. Most of its runs use the
-password firmware: load it back as "Load the firmware" says. A second Notduino, an LED with a Bus
-Pirate 6, and the probe's ground spring or a coax cable are only for the sections that name them.
-The Bus Pirate 6 [28] is a USB tool whose pins you set by typing commands in a serial terminal; here
-one of its pins blinks the LED.
+other points, boards and probes, and looks at what the captures show. We ran most of its attacks
+both without `--low-pass` and with it, so that you can see what the filter changes. Most of its
+runs use the password firmware: load it back as "Load the firmware" says. A second Notduino, an LED
+with a Bus Pirate 6, and the probe's ground spring or a coax cable are only for the sections that
+name them. The Bus Pirate 6 [28] is a USB tool whose pins you set by typing commands in a serial
+terminal; here one of its pins blinks the LED.
 
 From here on our Notduinos go by number. Our first board is the board of the lessons. Our second
 board has R1 of 51 Ω too, but C2 to C7 left out, so only C1 sits on its supply after R5 ("A second
-board, with only C1 on its supply"). Our third board has C2 to C7 left out too, and receptacles at
-R1, where our pickup or a plug-in shunt goes ("The pickup: a transformer and an amplifier"). One
-more Notduino of ours, with a 10 Ω shunt at R1, carries an earlier pickup soldered across it ("Our
-pickup").
+board, with only C1 on its supply"). Our third board has C2 to C7 left out too and a 10 Ω shunt
+soldered at R1; some of our photos show it from before, with receptacles there. Our fourth board
+has every part in receptacles, the chip and the crystal too, and an ATmega328P we bought new. Like
+the second board it has only C1 on its supply after R5. All its capacitors are C0G, a ceramic whose
+value stays put ("What the pickup needs"), and one of them, of 100 nF, sits under JP2 and joins
+T.VCC to the SMA connectors, so a coax cable from X1 gets T.VCC's changes with no jumper on JP2.
+Our pickup or a plug-in shunt goes in its R1 ("The pickup: a transformer and a capacitor"). On that
+board the 10X probe's tip goes on JP2's pin 2, the chip's end of R1 and the same point as T.VCC,
+because its T.VCC test point gave our probe a poor contact. The photos of an earlier pickup in "Our
+pickup" show one more Notduino of ours, with a 10 Ω shunt at R1.
 
 ### What the probe sees
 
-On an earlier day our first board ran spa.py through the probe without `--low-pass`, and found the
-password at M = 16:
+One of the runs of "Run the SPA yourself" on our first board, without `--low-pass`, printed this:
 
 ```
 scope: Siglent Technologies SDS1202X-E over USB (USB0::62701::60986::<serial number>::0::INSTR)
-auto offset, probe at +0 V: -0.156 to +0.124 V (-0.112 to +0.100 V at 0.05 and 99.95 %), the larger peaks negative, 1.2 times the others
+auto offset, probe at +0 V: -0.080 to +0.056 V (-0.064 to +0.040 V at 0.05 and 99.95 %), the larger peaks negative, 1.9 times the others
 auto offset: +0 V, the window -0.500 to +0.496 V
-position 0: 'm' at 3.5 sigma, M = 1, 5 s
-no character stands out at position 0: again with M = 2, 74 captures, about 11 s
-position 0: 'c' at 2.1 sigma, M = 2, 11 s
-no character stands out at position 0: again with M = 4, 148 captures, about 21 s
-position 0: 'm' at 3.0 sigma, M = 4, 21 s
-no character stands out at position 0: again with M = 8, 296 captures, about 42 s
-position 0: 'd' at 3.8 sigma, M = 8, 42 s
-no character stands out at position 0: again with M = 16, 592 captures, about 84 s
-position 0: 'd' at 7.5 sigma, M = 16, 84 s
-position 1: 'r' at 10.6 sigma, M = 16, 84 s
-position 2: '3' at 9.4 sigma, M = 16, 84 s
-position 3: 'g' at 13.5 sigma, M = 16, 84 s
-position 4: 'c' at 9.8 sigma, M = 16, 84 s
-position 5: 'l' at 11.8 sigma, M = 16, 84 s
-position 6: '4' at 14.9 sigma, M = 16, 84 s
+position 0: 'd' at 9.8 sigma and 7.6 on new captures, M = 1, 6 s
+position 1: 'r' at 11.8 sigma and 12.0 on new captures, M = 1, 6 s
+position 2: 'r' at 5.6 sigma and 0.5 on new captures, M = 1, 6 s
+no character stands out at position 2: again with M = 2, 74 captures, about 11 s
+position 2: '3' at 7.4 sigma and 7.4 on new captures, M = 2, 11 s
+position 3: 'g' at 19.6 sigma and 17.2 on new captures, M = 2, 11 s
+position 4: 'c' at 19.7 sigma and 20.3 on new captures, M = 2, 11 s
+position 5: 'l' at 8.0 sigma and 8.1 on new captures, M = 2, 11 s
+position 6: '4', and the target answered OK, M = 2, 11 s
 password: dr3gcl4
-4699 captures in 666 s
-alignment: the captures moved up to 10.09 ns, with a standard deviation of 1.90 ns
+503 captures in 74 s
+alignment: the captures moved up to 2.10 ns, with a standard deviation of 0.60 ns
 ```
 
-The password came out, but it took 4,699 captures and 666 s, 11 minutes, against 259 captures and 37
-s through our pickup and its amplifier ("The SPA through the pickup"). On the first position no
-candidate stood 5 standard deviations above the others until M = 16, the average of 16 captures per
-attempt; at M = 8 the right `d` already led, at 3.8 sigma, but not by enough. spa.py keeps the M it
-reached, so the six other positions went at M = 16 from the start, 84 s each. `--averages 16` starts
+The password came out in 503 captures and 74 s, the quickest of the four runs without `--low-pass`
+in "Run the SPA yourself"; the other three took 1,197 to 2,271. Through our pickup and its
+amplifier, on our fourth board, spa.py took 271 captures and 40 s, the fewest it can take for this
+password ("The SPA through the pickup"). At position 2 a wrong `r` led at 5.6 sigma, but its sigma
+on new captures was only 0.5, so spa.py turned it down and tried the position again with M = 2, the
+average of 2 captures per attempt; there the right `3` stood at 7.4 sigma. spa.py keeps the M it
+reached, so the last four positions went at M = 2 from the start, 11 s each. `--averages 2` starts
 there from the first position.
 
-![The first character through the probe, at 1 and at 16 captures](docs/img/plain_2_first_character.png)
+![The first character through the probe, at 1 and 16 captures](docs/img/plain_2_first_character.png)
 
-The gray band is the 35 wrong candidates drawn on top of each other, so it is wider than any one of
-them. With one capture per attempt the right `d` hides among them: from 3.5 µs to 8 µs it moves up
-to 104 mV away from the reference, and the noise moves the wrong ones up to 164 mV. With the average
-of 16 captures the noise shrinks, and `d` stands out: up to 56 mV, against 32 mV at most for the
-others.
+The figure is from captures of the first position taken a few minutes after the run, at M = 1 and at
+M = 16. The gray band is the 35 wrong candidates drawn on top of each other, so it is wider than any
+one of them. With one capture per attempt the right `d` already stands a little above them: from
+3.5 µs to 8 µs it moves up to 52 mV away from the reference, and the noise moves the wrong ones up
+to 44 mV. With the average of 16 captures the noise shrinks, and `d` stands out: up to 46 mV,
+against 12 mV at most for the others.
 
 The run above was made with `--save FILE`, which keeps its averages. Put through the low-pass filter
-afterwards, with a script of ours that is not in this repository, they made each character stand out
-by at least 49.9 sigma at M = 16, against 7.5 to 14.9 as the run printed.
+afterwards, with a script of ours that is not in this repository, they made four of the seven
+characters stand out about twice as far, 18.8 to 43.4 sigma against 9.8 to 19.7, and left the other
+three at 7.1 to 7.7 sigma, against 7.4, 8.0 and 8.2 (the run saves the last character's sigma but
+does not print it).
 
-The same day cpa.py, without `--low-pass`, found the key from 3,000 traces:
+Right after the run of "Run the CPA yourself", cpa.py without `--low-pass` found the key from 400
+traces:
 
 ```
 scope: Siglent Technologies SDS1202X-E over USB (USB0::62701::60986::<serial number>::0::INSTR)
-auto offset, probe at +0 V: -0.220 to +0.136 V (-0.136 to +0.092 V at 0.05 and 99.95 %), the larger peaks negative, 1.2 times the others
+auto offset, probe at +0 V: -0.108 to +0.064 V (-0.088 to +0.028 V at 0.05 and 99.95 %), the larger peaks negative, 1.9 times the others
 auto offset: +0.02 V, the window -0.520 to +0.476 V
-100 traces: f8690f9d047a061f0d6214e4b2630a2a does not check out, 17 s
-200 traces: 82bc944a63303e17f2e1b2332d456179 does not check out, 34 s
-300 traces: 6416d097637dd15b34d146332d45af79 does not check out, 51 s
-400 traces: 647e1fbe63d6c7aa344063332d1dad79 does not check out, 68 s
-500 traces: 64748c03636cc76d344063332d6bba79 does not check out, 85 s
-600 traces: 64f5d4c3636c346d344063332d6b6579 does not check out, 103 s
-700 traces: 645e33e3636c342d343063332d6b6579 does not check out, 119 s
-800 traces: 64723367636ccf2d34ba63332d6b6579 does not check out, 137 s
-900 traces: 64723c67636ccf2d343063332d6b6579 does not check out, 154 s
-1000 traces: 64723367636ccf2d343063332d6b6579 does not check out, 171 s
-1100 traces: 64723367636ccf2d343063332d6b6579 does not check out, 189 s
-1200 traces: 6472c267636ccf2d343063332d6b6579 does not check out, 207 s
-1300 traces: 64723367636ccf2d343063332d6b6579 does not check out, 225 s
-1400 traces: 64723367636ccf2d34fc63332d6b6579 does not check out, 244 s
-1500 traces: 64723367636c342d34b563332d6b6579 does not check out, 262 s
-1600 traces: 64723367636c342d34b563332d6b6579 does not check out, 280 s
-1700 traces: 64723367636c342d349663332d6b6579 does not check out, 299 s
-1800 traces: 64723367636c342d340f63332d6b6579 does not check out, 318 s
-1900 traces: 64723867636c342d340f63332d6b6579 does not check out, 339 s
-2000 traces: 64723367636c342d340f63332d6b6579 does not check out, 358 s
-2100 traces: 64723367636c342d340f63332d6b6579 does not check out, 377 s
-2200 traces: 64723367636c342d347663332d6b6579 does not check out, 399 s
-2300 traces: 64723867636c342d347663332d6b6579 does not check out, 420 s
-2400 traces: 64723867636c342d344563332d6b6579 does not check out, 440 s
-2500 traces: 64723867636c342d343063332d6b6579 does not check out, 459 s
-2600 traces: 64723867636c342d343063332d6b6579 does not check out, 479 s
-2700 traces: 64723367636c342d347663332d6b6579 does not check out, 499 s
-2800 traces: 64723367636c342d347663332d6b6579 does not check out, 520 s
-2900 traces: 64723367636c342d347b63332d6b6579 does not check out, 540 s
-3000 traces: 64723367636c342d343063332d6b6579 checks out, 563 s
+100 traces: 649d809a63860bc7347e63332d1f6579 does not check out, 17 s
+200 traces: 64e9f9676358132d348063332d036579 does not check out, 33 s
+300 traces: 64723367636c342d34dc63332d6b6579 does not check out, 49 s
+400 traces: 64723367636c342d343063332d6b6579 checks out, 66 s
 byte  guess  peak |r|  best wrong  at (us)
-   0     64     0.267       0.118    31.29
-   1     72     0.191       0.100    37.78
-   2     33     0.116       0.106    33.66
-   3     67     0.166       0.106    63.03
-   4     63     0.365       0.129    34.54
-   5     6c     0.203       0.112    43.54
-   6     34     0.138       0.115    45.28
-   7     2d     0.185       0.115    47.15
-   8     34     0.355       0.116    38.03
-   9     30     0.105       0.097    56.03
-  10     63     0.239       0.107    51.54
-  11     33     0.288       0.104    47.03
-  12     2d     0.362       0.123    41.04
-  13     6b     0.174       0.110    44.15
-  14     65     0.245       0.130    59.66
-  15     79     0.335       0.164    46.53
+   0     64     0.616       0.277    31.53
+   1     72     0.350       0.271    41.01
+   2     33     0.318       0.272    64.64
+   3     67     0.374       0.290    62.02
+   4     63     0.674       0.296    34.53
+   5     6c     0.371       0.260    43.56
+   6     34     0.312       0.295    47.28
+   7     2d     0.388       0.263    47.13
+   8     34     0.609       0.293    38.02
+   9     30     0.283       0.267    56.04
+  10     63     0.601       0.278    51.52
+  11     33     0.554       0.280    47.01
+  12     2d     0.657       0.266    41.28
+  13     6b     0.324       0.273    44.16
+  14     65     0.607       0.300    59.64
+  15     79     0.717       0.314    46.52
 key: 64723367636c342d343063332d6b6579
 key as text: dr3gcl4-40c3-key
-found with 3000 traces in 563 s
-alignment: the captures moved up to 16.29 ns, with a standard deviation of 2.97 ns
+found with 400 traces in 66 s
+alignment: the captures moved up to 9.07 ns, with a standard deviation of 2.45 ns
 ```
 
-Each key is 16 pairs of hexadecimal digits, byte 0 first. The key came out after 3,000 traces and
-563 s, against 200 traces and 33 s through our pickup and its amplifier ("The CPA through the
-pickup"). Here the right guesses peak at |r| 0.105 to 0.365, there at 0.400 to 0.908: the same leak
-under more noise correlates less, and the weaker the correlation, the more traces it takes for the
-right guess to stand clear of the 255 wrong ones. Byte 9, the tenth pair, was the last to come
-right: at 3,000 traces its right guess peaks at 0.105, and its best wrong one at 0.097.
+Each key is 16 pairs of hexadecimal digits, byte 0 first. The key came out after 400 traces and
+66 s, against 100 traces and 17 s through our pickup and its amplifier ("The CPA through the
+pickup"). Here, after 400 traces, the right guesses peak at |r| 0.283 to 0.717 and the best
+wrong ones reach 0.260 to 0.314; there, after 100, at 0.493 to 0.908 and 0.475 to 0.532: with
+fewer traces, chance gives every guess more |r|. Under more noise the same leak correlates less,
+and the weaker the correlation, the more traces it takes for the right guess to stand clear of
+the 255 wrong ones. Byte 9, the tenth pair, was the last to come right: at 400 traces its right
+guess peaks at 0.283, and its best wrong one at 0.267.
 
-The run above was made with `--save FILE` too. Its saved traces, put through the low-pass filter
+The run above was made with `--save FILE` too. Its 400 saved traces, put through the low-pass filter
 afterwards with another script of ours (cpa.py's `--load` refuses `--low-pass`), gave the key from a
-median of 325 traces over 10 random orders, against 2,600 without the low-pass filter, counted as
-"How many captures" does.
-
-That day our first board had jumpers on JP2's pins 2 and 4 and on JP8. By the schematic they do
-nothing here: they join T.VCC to the SMA connectors and the crystal's pin to the 20-pin connector,
-and nothing was plugged into either.
+median of 250 traces over 10 random orders, against 375 without the low-pass filter, counted as "How
+many captures" does. Without the filter half of the orders needed all 400 traces, as many as the
+file holds.
 
 ![The check of "0" through the probe and through the amplifier](docs/img/plain_1_probe_and_lna.png)
 
 The top panel is the probe on T.VCC of our first board; the middle one, the same probe with its tip
-on GND next to its own ground clip; the bottom one, our third board, a Notduino with C2 to C7 left
-out and pin receptacles at R1, through our pickup and its amplifier, which "The pickup: a
-transformer and an amplifier" explains later. All three are captures of the same firmware checking
-the wrong password "0", drawn as they came, all three from that earlier day. Their numbers are from
-that day too, over the check, from 2.6 µs to 8 µs after the trigger, after spa.py's filter and
-alignment:
+on GND next to its own ground clip; the bottom one, our fourth board through our pickup and its
+amplifier, which "The pickup: a transformer and a capacitor" explains later. All three are
+captures of the same firmware checking the wrong password "0", drawn as they came: the top two from
+the evening of the runs above, the bottom one from the runs of "The SPA through the pickup". Their
+numbers are over the check, from 2.6 µs to 8 µs after the trigger, after spa.py's filter, with the
+captures lined up with their average:
 
-- The size. The average of 64 captures moves T.VCC about 104 mV from its lowest to its highest
-  point. At the oscilloscope's input that is 10 mV, because a 10X probe divides by 10. Through the
-  transformer and the amplifier the oscilloscope sees about 1,120 mV.
-- The noise. A typical capture, the median one, strays from the average by 8.8 mV rms through the
-  probe, and by 13.9 mV through the amplifier. So that day the probe's signal was about 12 times its
-  noise, and the amplifier's about 80 times. Averaging 16 captures divides random noise by 4, the
-  square root of 16, and that is still short of the amplifier's single capture: the SPA above
-  reached 7.5 to 14.9 sigma at M = 16, the amplifier's run 21.0 to 33.7 at M = 1 ("The SPA through
-  the pickup").
+- The size. The average of 64 captures moves T.VCC about 75 mV from its lowest to its highest
+  point. At the oscilloscope's input that is 7.5 mV, because a 10X probe divides by 10. Through the
+  transformer and the amplifier the oscilloscope sees about 1,400 mV.
+- The noise. A typical capture, the median one, strays from the average by 3.4 mV rms through the
+  probe, and by 18.8 mV through the amplifier. So the probe's signal was about 22 times its noise,
+  and the amplifier's about 74 times. The SPA runs show it: the probe's run above reached 7.4 to
+  19.7 sigma at M = 1 and 2, the amplifier's 34.4 to 55.1 at M = 1 ("The SPA through the pickup").
 - Where the noise comes from. With its tip on GND, where there is nothing to measure, the probe
-  still shows 5.0 mV rms in each capture, after the filter but before the alignment, against 9.1 mV
-  on T.VCC (8.8 mV once lined up). Split by frequency, a typical capture on T.VCC carries 8.2 mV rms
-  above 20 MHz and 4.0 mV from 0.5 MHz to 20 MHz. About 2.2 mV of the fast part is the
+  still shows 3.6 mV rms in a typical capture, after the filter but before the alignment, against
+  3.9 mV on T.VCC (3.4 mV once lined up). Split by frequency, on the captures as they came, a
+  typical capture on T.VCC carries 3.54 mV rms above 20 MHz and 1.55 mV from 0.5 MHz to 20 MHz,
+  and one with the tip on GND 3.47 mV and 0.80 mV. About 2 mV of the fast part is the
   oscilloscope's own noise: it is spread evenly up to 250 MHz, the highest frequency these captures
-  can show, far above the 20 MHz limit, and it is the same in all our captures at spa.py's 0.1 V a
-  division. The 10X probe divides the chip's signal by 10 before the oscilloscope adds that noise,
-  so at the probe tip it counts ten times. Most of the rest sits in two places. One is a line around
-  24 MHz, a single frequency: three times the chip's clock, but it does not keep step with the
-  chip's work, and we have not found its source. The other is from 80 MHz to 110 MHz, where the
-  strongest line is at 87.8 MHz, in the FM radio band (87.5 MHz to 108 MHz in most countries), with
-  others from 92.6 MHz to 106.1 MHz in our runs. The 87.8 MHz line is an FM station: a radio
-  receiver, a HackRF, tuned there played a strong music station. The oscilloscope's 20 MHz limit
-  weakens these lines without taking them out. `--low-pass` takes almost all of them out of the
-  traces that spa.py and cpa.py use ("The filter"). "Less noise: a ground spring or a coax cable"
-  looks for where they get in on our second board.
-- Two spikes. With the tip on GND the average stays within about 12 mV except at the two edges of
-  the trigger pulse, where it jumps by about 60 mV. They come with the trigger pin's switching, not
-  with the check, and the same two spikes sit at 0 µs and 2.25 µs in the top panel.
+  can show, far above the 20 MHz limit. In the sets of this part at spa.py's 0.1 V a division with
+  the LED off it reads 2.0 mV to 2.2 mV, even with the probe off the board and its clip on its own
+  tip. The 10X probe divides the chip's signal by 10 before the oscilloscope adds that noise, so at
+  the probe tip it counts ten times. Most of the rest is radio from 80 MHz to 110 MHz, around the FM
+  radio band (87.5 MHz to 108 MHz in most countries): 2.83 mV there, on T.VCC and on GND alike. A
+  station sits at 87.8 MHz: tuned there, parasite_radio.py played it from this probe right after
+  the CPA run above ("The parasite radio"), and on another day a radio receiver, a HackRF, played a
+  strong music station there. The oscilloscope's 20 MHz limit weakens these lines without taking
+  them out. `--low-pass` takes almost all of them out of the traces that spa.py and cpa.py use
+  ("The filter"). "Less noise: a ground spring or a coax cable" looks for where they get in on our
+  second board.
+- Two spikes. In the top panel the average dips deepest at the two edges of the trigger pulse, at
+  0 µs and 2.25 µs. They come with the trigger pin's switching, not with the check, and show before
+  the shunt too ("Along the supply"). With the tip on GND the average moves by less than 4 mV at
+  those two edges, about as little as elsewhere.
 - The direction. More current pulls T.VCC down, so the probe shows the chip's work as dips. Our
-  pickup's transformer, connected the other way round on its bench ("The pickup's bench"), shows
-  dips too; the right way round it would show peaks.
-
-On the day of the lessons the same board and probe gave a smaller signal and much less noise,
-measured the same way: the average spanned 76 mV, and a typical capture strayed from it by 3.0 mV
-rms (3.5 mV before the alignment), so the signal was about 25 times the noise.
+  pickup's transformer is connected the right way round ("What the pickup needs"), so through it
+  the same work shows as peaks.
 
 ### Along the supply
 
@@ -1704,16 +1812,15 @@ rms (3.5 mV before the alignment), so the signal was about 25 times the noise.
 
 ![The check of "0" at three points of the supply](docs/img/plain_3_along_the_supply.png)
 
-Here, on that earlier day, the probe moved along the supply of our first board while the chip ran
-the same check. From 2.6 µs to 8 µs the average moves by 2.1 mV rms at T.+3.3V, where the supply
-comes in, about as little as the 1.8 mV with the tip on GND; by 2.9 mV at R1's other end, after R5
-and C6; and by 18.8 mV at T.VCC, after the shunt. These are rms values, a kind of average size, so
-they come out smaller than spans from lowest to highest such as the 104 mV of "What the probe sees".
-Between the trigger's edges the capacitors hold the supply's end of R1 still, and the chip's current
-shows after the shunt. At T.+3.3V the supply already came in about as quiet as with the tip on GND,
-so these captures cannot show the R5 and C6 filter at work. The spikes at the trigger's edges show
-at every point: about 60 mV at T.+3.3V, as with the tip on GND, and about 130 mV at R1's other end,
-which also feeds AVCC and the trigger pin.
+Here, the same evening, the probe moved along the supply of our first board while the chip ran
+the same check, 64 captures at each point. From 2.6 µs to 8 µs, after spa.py's filter, the average
+spans 5 mV at T.+3.3V, where the supply comes in, about as little as the 3 mV with the tip on GND;
+7 mV at R1's supply end, after R5 and C6; and 75 mV at T.VCC, after the shunt. Away from the
+trigger's edges the capacitors hold R1's supply end still, and the chip's current shows after the
+shunt. At T.+3.3V the supply already came in about as quiet as with the tip on GND, so these
+captures cannot show the R5 and C6 filter at work. The spikes at the trigger's edges show before
+the shunt too: about 20 mV at T.+3.3V and about 23 mV at R1's supply end, while with the tip on GND
+the average moves by less than 4 mV there.
 
 ### A second board, with only C1 on its supply
 
@@ -1721,51 +1828,54 @@ which also feeds AVCC and the trigger pin.
 
 Our second Notduino has R1 of 51 Ω like the first, R5 and the 8 MHz crystal, but C2 to C7 are left
 out, so of the supply's capacitors only C1, 100 nF, remains, after R5. For the parts we plug in and
-take out, the LED of the next part in C3's holes and later a capacitor in C6's, we use Mill-Max
+take out, the LED of the next section in C3's holes and later a capacitor in C6's, we use Mill-Max
 0132-0-15-15-30-27-04-0 pin receptacles: their tail, 0.020 in (0.51 mm) across, fits the board's
 small holes and is soldered there, and they take leads from 0.015 in to 0.025 in (0.38 mm to
-0.64 mm) across [29]. Its chip was new: the one whose fuses "A new chip" reads. In these runs no
-jumper sat on JP2, JP8 or JP9, as "Build the board" asks, but for the coax runs of "Less noise: a
-ground spring or a coax cable". The serial adapter and the probes go where they went on the first
-board.
+0.64 mm) across [29]. Its chip was new, and we set it up as "A new chip" says. In these runs no
+jumper sat on JP2, as "Build the board" asks, except in the coax runs of "Less noise: a ground
+spring or a coax cable". The serial adapter and the probes go where they went on the first board.
 
-With the LED off, the SPA found the password at M = 1: 259 captures in 38 s, the fewest spa.py takes
-for 7 characters (a reference and 36 candidates a position), as through our pickup and its
-amplifier, but at 5.5 to 10.4 sigma against their 21.0 to 33.7 ("The SPA through the pickup"). Two
-later runs stayed at M = 1 too, at 14.1 to 30.2 sigma. The CPA found the key from 800 traces in 133
-s. The chip's signal at T.VCC was a little smaller than on the first board that same day, 87 mV
-against 104 mV over the check ("What the probe sees"), but each capture carried less noise: 3.7 mV
-rms against 8.8 mV. Most of the difference was fast: before the alignment, a typical capture carried
-3.4 mV above 20 MHz, against the first board's 8.2 mV, and 2.0 mV from 0.5 MHz to 20 MHz, against
-4.0 mV. On the day of the lessons the first board itself carried less, measured the same way: 3.0
-mV, and 3.5 mV before the alignment ("What the probe sees"), against this board's 3.7 mV and 3.9 mV
-on that earlier day. How much radio the wires pick up depends on how they lie and what is near them:
-on this one board, without C6, the noise above 20 MHz, the oscilloscope's own 2.2 mV included,
-ranged from 2.6 mV to 3.7 mV in our runs of that day, and up to 17.9 mV the next morning ("Less
-noise: a ground spring or a coax cable"). So we cannot say which difference between the two boards
-counts most: their wires, their chips, their capacitors or the hour. Build the kit as NewAE ships
-it, as "You need" says: this second board is an experiment. The next part tests a bulk capacitor
-alone.
+One night, with the LED of the next section off, spa.py through the probe with its long ground clip
+found the password, but without `--low-pass` it took 4,579 captures and 653 s, with M up to 16, and
+with `--low-pass` 581 captures in 85 s. cpa.py found the key from 1,500 traces in 258 s without the
+option, and from 400 in 67 s with it. These were that night's first runs with the LED off, one of
+each; the table at the end of "Less noise: a ground spring or a coax cable" has the others. The
+chip's signal at T.VCC spanned 86 mV over the check, against 75 mV on the first board ("What the
+probe sees"), but a typical capture carried 11.3 mV rms of noise after spa.py's filter and before
+the alignment, against 3.9 mV there. Split by frequency, on the captures as they came, a typical
+capture carried 1.5 mV from 0.5 MHz to 20 MHz, as on the first board, and 11.0 mV in the FM band,
+against 2.83 mV: radio, which `--low-pass` takes out ("The filter"). How much radio the wires pick
+up depends on how they lie and what is near them, and it moves from hour to hour. That night, with
+the LED off and no capacitor at C6, the FM band read 6.8 mV to 11.3 mV with the long clip as it
+first lay, and 2.0 mV once the clip sat closer to the probe's hook ("Less noise: a ground spring or
+a coax cable"). On another night, on the same board, the 10X probe with its long clip read 1.6 mV to
+3.0 mV there; the window and the blinds were closed both nights. So these runs cannot tell what the
+board itself changes. Build the kit as NewAE ships it, as "You need" says: this second board is an
+experiment. The next section blinks an LED on its supply, then puts one bulk capacitor back, 220 µF
+at C6.
 
 ### Noise on purpose: the LED
 
 To show what noise does, we add some on purpose: a red LED that blinks 100,000 times a second on the
 board's supply. At that speed it looks lit all the time.
 
-You do not need to make noise like ours: we add it only so that you can see captures with different
-noise, compare them and see what each change does. On the second board the LED's long leg (the
-anode) sits in the hole of C3's socket nearer R1, on the supply between R5 and R1. Its short leg
-goes by the white wire to IO7 of the Bus Pirate 6, whose GND wire goes to one of JP2's GND pins.
+You do not need to make noise like ours: we add it only so that you can compare captures with
+different noise and see what each change does. On the second board the LED's long leg (the
+anode) sits in a receptacle in C3's hole nearer R1, on the supply between R5 and R1. Its short leg
+goes by a white wire to IO7 of the Bus Pirate 6, whose GND wire goes to one of JP2's GND pins.
 JP2's six pins sit as the schematic draws them: the row next to R1 holds R1's two ends, the middle
 row goes to the SMA connectors, and the row next to the JP2 label, pins 5 and 6, is GND. When IO7 is
-low the LED is on, when IO7 is high it is off. The Bus Pirate 6 has a 120 Ω series resistor on each
+low the LED is on; when IO7 is high it is off. The Bus Pirate 6 has a 120 Ω series resistor on each
 IO pin [28], which limits the LED's current; with another tool, put about 120 Ω in series with the
 LED. Wire the LED and the Bus Pirate's GND with the serial adapter unplugged, as for any wire ("Good
-habits"). The commands below set it blinking at 100 kHz.
+habits"), then plug the adapter back in. The commands below set it blinking at 100 kHz.
 
-On a kit built as NewAE ships it, C3's holes hold their capacitor. JP2's pin 1, R1's supply side, is
-the same point for the LED's long leg. We have not tried the LED on that board, whose C6 holds the
-supply nearly still ("The board").
+On a kit built as NewAE ships it, C3's holes hold their capacitor. JP2's pin 1, R1's supply end, is
+the same point for the LED's long leg. We tried it there on our first board, the day of "What the
+probe sees". Blinking, the LED lowered T.VCC by 0.18 V on average, from 3.07 V to 2.89 V, under the
+3.0 V that "The probes" asks for, and barely changed the captures, since C6 holds the supply nearly
+still ("The board"): the lessons' commands found the password with 811 and 963 captures and the key
+with 300 traces.
 
 ![JP2's three rows of pins](docs/img/plain_jp2.jpg)
 
@@ -1775,21 +1885,25 @@ JP2 on our first board, here without its jumper; the second board's is the same.
 
 Here we kept R5 at 51 Ω for this experiment, because the mountains below come from it. The LED's
 current goes through R5 too and pulls T.VCC down: in DC it read 3.08 V on average with the LED off,
-and 2.91 V with it blinking. Smoothed, each point replaced by the average of the 250 ns around it,
-T.VCC stayed under 2.9 V with the LED blinking for about 5 µs of every 10 µs, down to about 2.8 V.
-That is below the 3.0 V that "The probes" asks for. The reset at low voltage of "The shunt's size"
-acts on drops that last more than 2 µs [8], so a chip whose level sits near 2.9 V may reset. Ours
-kept running. If yours resets with the LED blinking, put a wire in R5's place; we have not tried the
-LED that way.
+and 0.18 V less, 2.90 V, with it blinking. Smoothed over 250 ns, T.VCC sat under 2.9 V for about
+5 µs of every 10 µs, down to about 2.8 V. That is below the 3.0 V that "The probes" asks for. The
+reset at low voltage of "The shunt's size" acts on drops that last more than 2 µs, a figure that
+the data sheet gives only as a guideline [8], so a chip whose level sits near 2.9 V may reset. Ours
+kept running. If yours resets with the LED blinking, put a wire in R5's place; we have not tried
+the LED that way.
 
 #### Set the LED blinking
 
 Plug the Bus Pirate 6 into the PC, and open it in a serial terminal: it shows up as two serial
 ports, and its terminal is the one that answers when you press Enter. With miniterm, leave out
-`--dtr 0` and add `--eol CR`: our runs opened its port with DTR on and ended each command with a CR
-alone. If it first asks about VT100 color mode, answer `n`. Then type the text after each `>` and
-press Enter: `m dio`, `W 3.3`, `G 7`, then `100kHz` and `50%` when it asks. The other lines are its
-answers. We used the Bus Pirate firmware of its main branch at commit e348f3c:
+`--dtr 0` and add `--eol CR --raw`: our runs opened its port with DTR on and ended each command with
+a CR alone. `--raw` passes what the Bus Pirate sends to miniterm's window unchanged: without it, the
+line you type comes back on a new line at every key, with codes such as `[0K` shown as text. On
+Windows 11, run it in Windows Terminal (type Terminal in the Start menu): in our tests, the older
+console window, conhost, showed those codes even with `--raw`. If the Bus Pirate first asks about
+VT100 color mode, answer `n`. Then type the text after each `>` and press Enter: `m dio`, `W 3.3`,
+`G 7`, then `100kHz` and `50%` when it asks. The other lines are its answers. We used the Bus Pirate
+firmware of its main branch at commit 7c564eb:
 
 ```console
 HiZ> m dio
@@ -1804,7 +1918,7 @@ DIO> W 3.3
 Undervoltage limit: 2.96V (10%)
 
 Power supply:  Enabled
-Vreg output: 3.2V, Vref/Vout pin: 3.2V, Current: 6.5mA
+Vreg output: 3.3V, Vref/Vout pin: 3.2V, Current: 6.5mA
 
 DIO> G 7
 
@@ -1826,13 +1940,13 @@ Divider: 16, Period: 1499, Duty: 750
 Generate frequency: Enabled on IO7
 ```
 
-`W 3.3` turns on the Bus Pirate's power supply at 3.3 V on its VOUT pin. Its IO pins need a
-voltage there to work [28]. Leave VOUT unconnected. `G 7` makes IO7 switch at 100 kHz, high
-half of the time and low the other half. `g` stops it.
+`W 3.3` turns on the Bus Pirate's power supply at 3.3 V on its VOUT pin. Its IO pins need a voltage
+there to work [28]. Leave VOUT unconnected. `G 7` makes IO7 switch at 100 kHz, high half of the time
+and low the other half. `g` stops it and leaves the LED off.
 
 #### What the LED does
 
-![The LED in C3's socket](docs/img/plain_nobulk_led.jpg)
+![The LED in a receptacle at C3](docs/img/plain_nobulk_led.jpg)
 
 ![The second board with the LED and the Bus Pirate 6](docs/img/plain_nobulk_bench.jpg)
 
@@ -1847,51 +1961,56 @@ With the LED off, the same screen shows only the chip's wiggles, on a flat line:
 
 ![The LED off: no mountains](docs/img/plain_screen_led_off.jpg)
 
-Why the mountains, and why they go away when the LED stops: the LED takes its current from the
-supply between R5 and R1, the same point that feeds R1 and the chip. On this board only C1's
-100 nF sits there. When IO7 goes low and the LED lights, its current comes out of C1, faster than
-R5 can bring it back, so the voltage there slides down; when IO7 goes high and the LED goes dark,
-R5 fills C1 up again, and the voltage slides back up. T.VCC sits on the other side of R1 from that
-point, so it slides with it, 100,000 times a second. Each slide lasts 5 µs, until the LED switches
-again. The climb curves as a capacitor filling through a resistor does, on a time scale of
-51 Ω × 100 nF = 5.1 µs; the fall is faster, because the lit LED drains C1 too. With the LED off,
-nothing on the supply switches like that: the point moves only with the chip's own current, and the
-probe sees the chip's work and the noise.
+The LED takes its current from the supply between R5 and R1, the same point that feeds R1 and the
+chip. On this board only C1's 100 nF sits there. When IO7 goes low and the LED lights, its current
+comes out of C1, faster than R5 can bring it back, so the voltage there slides down; when IO7 goes
+high and the LED goes dark, R5 fills C1 up again, and the voltage slides back up. T.VCC sits on the
+other side of R1 from that point, so it slides with it, 100,000 times a second. Each slide lasts
+5 µs, until the LED switches again. The climb curves as a capacitor filling through a resistor does,
+on a time scale of 51 Ω × 100 nF = 5.1 µs; the fall is faster, because the lit LED drains C1 too.
+With the LED off, nothing on the supply switches like that: the point moves only with the chip's own
+current, and the probe sees the chip's work and the noise.
 
 ![The LED's mountains at T.VCC, and a bulk capacitor](docs/img/plain_4_led_mountains.png)
 
-Smoothed the same way, which leaves the chip's wiggles out (250 ns are two ticks of its clock), each
-capture spans about 46 mV with the LED off and about 200 mV with it on. Then we soldered a 220 µF
-electrolytic at C6: with the LED on, captures taken the same way span about 33 mV, and the mountains
-are gone. The LED's current now comes out of the big capacitor, whose voltage hardly moves.
+Smoothed, each point replaced by the average of the 250 ns around it, which leaves the chip's
+wiggles out (250 ns are two ticks of its clock), each capture spans about 40 mV with the LED off and
+about 200 mV with it blinking. Then we plugged a 220 µF electrolytic into the receptacles at C6, its
+negative leg in the hole marked with a minus sign, with the serial adapter unplugged: with the LED
+blinking, captures taken the same way span about 34 mV, and the mountains are gone. The LED's
+current now comes out of the big capacitor, whose voltage hardly moves.
 
-With the LED on and no bulk capacitor, the SPA needed M = 4: 1,147 captures in 163 s. The CPA took
-2,200 traces and 397 s. Each capture carried 5.0 mV rms of noise after spa.py's filter, against
-3.7 mV with the LED off: the filter, which weakens what is slower than 0.5 MHz and takes away
-almost all of what is slower than 0.3 MHz, takes most of the 100 kHz mountains out.
+With the LED blinking and no bulk capacitor, spa.py needed 4,595 captures and 655 s without
+`--low-pass`, with M up to 16, about as many as with the LED off that night ("A second board, with
+only C1 on its supply"). With `--low-pass` it needed 766 captures in 112 s, against 581 with the LED
+off. cpa.py took 1,900 traces without the option and 600 with it, against 1,500 and 400 with the LED
+off, one run each. spa.py's filter, which weakens what is slower than 0.5 MHz and takes away almost
+all of what is slower than 0.3 MHz, takes most of the 100 kHz mountains out: after it, in the 64
+captures we took before each of these spa.py runs, a typical capture, not lined up, strayed from the
+average by 10.4 mV and 11.8 mV rms with the LED blinking, against 11.3 mV and 11.6 mV with it off,
+most of it radio. From 0.5 MHz to 20 MHz it carried 2.2 mV and 2.3 mV with the LED blinking, against
+1.5 mV with it off: the filter leaves some of the LED's noise there.
 
 With 220 µF at C6, one run each:
 
 | Second board, 220 µF at C6 | LED off | LED at 100 kHz |
 |---|---|---|
-| SPA | M rose from 1 to 8: 2,035 captures in 288 s | M rose from 1 to 8: 1,332 captures in 190 s |
-| CPA | 700 traces in 116 s | 1,100 traces in 185 s |
+| SPA without `--low-pass` | stopped by us at 20 minutes, at M = 64, with two characters found | the same |
+| SPA with `--low-pass` | 579 captures in 85 s | 883 captures in 129 s |
+| CPA without `--low-pass` | 2,600 traces in 484 s | 3,400 traces in 661 s |
+| CPA with `--low-pass` | 300 traces in 50 s | 600 traces in 102 s |
 
-The capacitor took the mountains away, but it did not make the SPA better: with the LED off it went
-from M = 1 to M = 8. The chip's signal at T.VCC stayed the same, 90 mV against 87 mV, while each
-capture's noise went from 3.7 mV to 6.5 mV rms. Before the alignment it went from 3.9 mV to 7.2 mV,
-and all of the rise was above 20 MHz (7.1 mV there against 3.4 mV), most of it in the line at 87.8
-MHz, three times as strong as without the capacitor: 5.8 mV against 2.0 mV. With the LED on, the SPA
-took about as long with the capacitor as without it, and the CPA half the traces, but the chip's
-signal at T.VCC came out smaller with the capacitor, 66 mV against 82 mV, for a reason we did not
-find. We then took the capacitor off again: with the LED off the noise came back to 3.5 mV, the line
-to 2.1 mV, and the SPA to M = 1 in 38 s. But we had moved the board and its wires to solder each
-time, and the radio a wire picks up changes with how it lies. So the next morning, the LED off, we
-plugged the capacitor into receptacles at C6 and took it out again, with the board on and no wire
-moved: the FM band read 17.7, 17.1 and 16.4 mV, out, in and out. The capacitor did not bring that
-noise: that morning the band read 3.4 mV to 5.7 mV before the coax test of "Less noise: a ground
-spring or a coax cable", and 16.4 mV to 17.7 mV after it. With the LED on, out, in and out, the
-smoothed captures spanned 201, 29 and 201 mV.
+The capacitor took the mountains away, but it did not make the attacks faster. With `--low-pass`,
+the runs with the capacitor came out about as those without it: 579 and 883 captures against 581
+and 766, 300 and 600 traces against 400 and 600. Without `--low-pass` they were slower, and the
+radio was no weaker: in the 64 captures before the spa.py runs, the FM band read 9.9 mV to 11.4 mV
+without the capacitor, and 11.7 mV and 17.2 mV with it. Once we took it out again, with the board
+on and nothing else moved, the band read 6.8 mV, and spa.py took 2,427 and 2,271 captures without
+`--low-pass` and 581 and 540 with it. These runs cannot tell what the capacitor changed from what
+the radio did. On another morning we plugged the capacitor in and took it out again, the board on
+and no wire moved: the FM band read 17.7, 17.1 and 16.4 mV, out, in and out, so the capacitor did
+not bring the radio. With the LED blinking, out, in and out, the smoothed captures spanned
+201, 29 and 201 mV.
 
 ![Pin receptacles at C6, with the capacitor in them](docs/img/plain_receptacles.jpg)
 
@@ -1899,40 +2018,37 @@ The 220 µF capacitor in the receptacles at C6; C8, C9 and the crystal sit in re
 
 ### Less noise: a ground spring or a coax cable
 
-On the morning of these tests, most of the noise through the probe with its long ground clip, on
-our second board, was in the FM band, whose strongest line, at 87.8 MHz, is a music station ("What
-the probe sees"). To find
-where it gets in, we took captures on that board, the LED off. The first row below was triggered
-as usual, with the trigger probe on T.TRIG. For the others the oscilloscope ran on its own, with
-no trigger, the trigger probe's tip on GND next to its clip, and we changed one thing at a time:
-
-| The probe on channel 1, at 10X | FM band, 80 MHz to 110 MHz, rms |
-|---|---|
-| Off the board, its ground clip on its own tip | 0.86 mV |
-| Tip on GND next to its clip, the board off | 0.88 mV |
-| The same, the board on | 0.84 mV |
-| Tip on T.VCC, the long ground clip on the board's GND | 8.1 mV |
-| The same, the serial adapter unplugged, so the board off | 4.3 mV |
+On our second board, the same night as the runs above, most of the noise through the probe with its
+long ground clip was in the FM band, from 80 MHz to 110 MHz, whose strongest line sat near
+87.8 MHz, the station of "What the probe sees". With the LED off and no capacitor at C6, a typical
+capture of "0" carried 6.8 mV to 11.3 mV rms there, against 1.5 mV from 0.5 MHz to 20 MHz, split as
+"What the probe sees" does.
 
 We think the radio gets in through the loop that the tip on T.VCC, the long ground clip and the
 board between T.VCC and the clip's GND make: a radio wave through a loop of wire makes a voltage
-around it, as in an antenna. The steps above fit that, but none changed the loop alone. The board
-does not need power for it: with the serial adapter unplugged, which also turned the board off,
-the FM band fell to about half. On this board, with the tip on GND next to its clip, the FM band
-fell to the oscilloscope's own noise; on our first board, the day before, a triggered capture with
-the tip on GND next to its clip still carried about 3 mV rms in the FM band, so there the radio
-also got in another way. It also changes from run to run: taken off for the coax test below and
-put back on the same points, the clip gave 17.7 mV where it had given 4.6 mV, and the SPA took
-19 minutes where it had taken 69 s.
+around it, as in an antenna. The runs of that night fit that. The FM band read 6.8 mV with the long
+clip, 1.0 mV with the ground spring below in its place, and 2.0 mV with the long clip back, lying
+closer to the probe's hook than before, which made the loop smaller. It also drifts: earlier that
+night, with the probe and its clip not moved and the LED off, it read 11.0 mV to 11.7 mV in the
+first hour, and 6.8 mV an hour and a half later, while C6 went in and out ("What the LED does").
+
+On the morning of the capacitor test at the end of "What the LED does" we also changed one thing at
+a time on this board, most of the time with the oscilloscope running on its own, with no trigger.
+With the tip on T.VCC and the long clip on the board's GND, the FM band read 8.1 mV, and 4.3 mV with
+the serial adapter unplugged, which also turned the board off: the board does not need power for it.
+With the tip on GND next to its clip it fell to 0.84 mV, about the 0.86 mV that the probe picked up
+off the board, with its clip on its own tip. On our first board the tip on GND next to its clip kept
+as much of the FM band as on T.VCC, 2.83 mV ("What the probe sees"), so there the radio also got in
+another way.
 
 ![The long ground clip's loop and the ground spring's, drawn](docs/img/setup_spring.png)
 
-A ground spring makes that loop tiny. Take the hook off the probe: the spring goes onto the metal
-ring behind the tip, which is the probe's ground, and its free end touches a GND point a few
-millimeters away. Ours touched one of JP2's GND pins while the tip sat on T.VCC's solder joint, both
-from the back of the board. To reach the back, turn the board over with the serial adapter
-unplugged, onto something that does not conduct, and check that the trigger probe's hook and clip
-are still in place before you plug the adapter in:
+A ground spring makes that loop tiny. Unplug the serial adapter, take the probe off the board, then
+take off its hook and its long ground lead with the clip: the spring goes onto the metal ring behind
+the tip, which is the probe's ground, and its free end touches a GND point a few millimeters away.
+Ours touched one of JP2's GND pins while the tip sat on T.VCC's solder joint, both from the back of
+the board. To reach the back, turn the board over onto something that does not conduct, and check
+that the trigger probe's hook and clip are still in place before you plug the adapter in:
 
 ![The ground spring on T.VCC, from the back of the board](docs/img/plain_spring.jpg)
 
@@ -1941,19 +2057,22 @@ pin 5 or 6, with no jumper on JP2, as "Build the board" asks. Pins 1 and 2, the 
 R1's two ends, and the spring on either would join it to GND, a short circuit ("The oscilloscope's
 ground"). With the board off, check with the multimeter on its ohms range that the pin you will
 touch reads under 1 Ω to the GND test point next to the RST button, and still does after a few
-seconds. Type `venv\Scripts\python spa.py --port COM5 --probe` without pressing Enter (our runs with
-the spring had no `--low-pass`); with the board off, put the probe in place, then plug in the serial
-adapter and press Enter with your other hand. We held the probe by hand for the whole run, 38 s of
-captures after a few seconds of setting up, and two of our three tries lost the contact: hold it
-still, or fix it in place with tape, which we have not tried. If it slips, lift it off, press Ctrl+C
-and unplug the serial adapter before you put it back. The coax cable below needs no hand on the
-board. With the spring, each capture carried 2.1 mV rms of noise, the FM band fell to 0.9 mV, and
-the SPA found the password at M = 1 with 25.5 to 32.9 sigma, about what our pickup and its amplifier
-gave ("The SPA through the pickup").
+seconds. The spring has no hook, so something must hold the probe still. The photo shows ours held
+by hand, that other morning: two of our three tries that way lost the contact. For the runs in the
+table below a stand and a clip held it, with no hand on the probe, and it stayed put through four
+spa.py runs and two cpa.py runs, about 6 minutes. Put the probe in place with the serial adapter
+unplugged, then plug the adapter in and run spa.py as in "Run the SPA yourself". If it slips, lift
+it off, press Ctrl+C and unplug the serial adapter before you put it back.
+
+With the spring, a typical capture carried 1.0 mV in the FM band, and 1.5 mV from 0.5 MHz to
+20 MHz as with the long clip. spa.py found the password at M = 1 every time: 271 captures in 40 s
+or 41 s, twice without `--low-pass` and twice with it. 271 captures is the fewest spa.py takes
+("Run the SPA yourself"), so these runs cannot show what the filter adds here. cpa.py found the key
+from 300 traces in 50 s, with and without `--low-pass`, one run each.
 
 NewAE's guide connects the oscilloscope through the SMA connector [1], and a coax cable leaves
 almost no loop at the board: its shield joins the board's GND right at the connector. With the
-serial adapter unplugged, take the 10X probe off T.VCC and off channel 1, and put a jumper on JP2's
+serial adapter unplugged, take the 10X probe off the board and channel 1, and put a jumper on JP2's
 pins 2 and 4, one above the other in the column nearer the T.VCC test point (the row next to R1 and
 the middle row): it joins T.VCC to the SMA connectors. Never put it across the row next to R1, which
 shorts R1. Then run a coax cable from either SMA connector to channel 1. Put no 50 Ω terminator on
@@ -1961,79 +2080,90 @@ channel 1 here: the SMA connector carries T.VCC's 3 V, and 50 Ω would draw abou
 and R1 and pull T.VCC down to about 1 V, where the chip resets. The cable does not divide the
 signal, so channel 1 is set to 1X: `--coax` sets AC coupling, 1X and 0.02 V a division. If spa.py or
 cpa.py asks for `a larger volts per division`, add `--volts-per-div 0.05`, one step above that 0.02.
-Unlike the probe at 1X below, the cable keeps the chip's fast changes: 79 mV came through it,
-against 81 mV to 84 mV through the 10X probe. If the jumper is off, under 2 % of the signal reaches
-the cable, and spa.py slows down without failing: our run climbed to M = 16 and had found five
-characters when we stopped it, 9 minutes in.
+The cable also keeps the chip's fast changes, unlike the probe at 1X below: that night, with the
+LED off and no capacitor at C6, 80 mV came through it, against 77 mV to 90 mV through the 10X
+probe. If the jumper is off, only what leaks across JP2 reaches the cable on this board, about
+1.4 % of the signal in our captures, and spa.py slows down: our run warned that the traces spanned
+only 3 codes, climbed to M = 16 and had found six characters when we stopped it, after 10 minutes.
 
 ![The jumper on JP2 and the coax cable from X1, drawn](docs/img/setup_coax.png)
 
 ![The coax cable from the SMA connector to channel 1](docs/img/plain_coax.jpg)
 
-With the password firmware for spa.py and the AES firmware for cpa.py (loaded as "Load the firmware"
-and "Run the CPA yourself" say):
+Then plug the serial adapter back in. With the password firmware for spa.py and the AES firmware for
+cpa.py (loaded as "Load the firmware" and "Run the CPA yourself" say):
 
 ```
 venv\Scripts\python spa.py --port COM5 --coax
 venv\Scripts\python cpa.py --port COM5 --coax --traces 10000 --every 100
 ```
 
-Through the cable at those settings, each capture carried 1.3 mV rms of noise and the FM band
-0.6 mV; the SPA found the password at M = 1 with 26.9 to 36.9 sigma, in 37 s, and the CPA found
-the key from 300 traces in 48 s. With the long ground clip the CPA had taken 800 traces and 133 s
-on this board the day before. Later that morning, with another USB hub, the Bus Pirate plugged in
-again and the cable put back, each capture carried 1.8 mV rms of noise and the FM band 1.5 mV:
-`spa.py --coax` took 38 s at M = 1 with 9.7 to 15.3 sigma, and `cpa.py --coax` 400 traces and
-67 s.
+Through the cable at those settings, a typical capture carried 1.0 mV in the FM band and 1.2 mV
+from 0.5 MHz to 20 MHz. spa.py found the password at M = 1, 271 captures in 40 s or 41 s, twice
+without `--low-pass` and twice with it, and cpa.py found the key from 200 traces in 34 s without it
+and from 400 in 68 s with it, one run each. With the long ground clip as it first lay that night,
+cpa.py had taken 1,500 traces without `--low-pass` and 400 with it ("A second board, with only C1
+on its supply").
 
 ![The noise of one capture, frequency by frequency](docs/img/plain_5_noise_by_frequency.png)
 
 Each line is the noise left in a capture once the average of its 64 is taken out, frequency by
-frequency, and at each frequency the middle one of the 64 captures. With the long ground clip the
-FM stations stand up from 88 MHz to 106 MHz, 2.9 mV at 87.8 MHz; with the spring and the cable
-the 87.8 MHz line falls about ten times, to 0.2 mV and 0.3 mV. Above about 10 MHz the cable's
-line sits lower, outside its spikes, because the cable does not divide the signal by 10 before the
-oscilloscope adds its own noise, as the 10X probe does ("What the probe sees"). All three lines
-show spikes at multiples of 8 MHz, the chip's clock, strongest at 16 and 32 MHz; on the cable's
-lower floor they show up to about 110 MHz. These 64 captures are not lined up: their timing
-spreads by about 0.6 ns (standard deviation), so the average does not take the clock's edges out.
+frequency: at each frequency, the median of the 64 captures. With the long ground clip, lines stand
+up from 87 MHz to 106 MHz, the strongest at 87.8 MHz with 4.3 mV; with the spring that line falls to
+0.26 mV, and through the cable to 0.74 mV, about three times the spring's. On that other morning the
+cable's 87.8 MHz line read 0.29 mV, near the spring's 0.22 mV, and 1.17 mV later, with another USB
+hub and the cable put back. So not all of the cable's radio comes in through the loop at the board.
+Above about 10 MHz the cable's line sits at about half the spring's or lower, outside its spikes,
+because the 10X probe divides the signal by 10 before the oscilloscope adds its own noise, and the
+cable does not ("What the probe sees"). Above 110 MHz it sits at about a fifth of the spring's: that
+noise also grows with the volts per division, and the oscilloscope's input ran at 0.02 V a division
+with the cable, twice the 0.01 V it ran at behind the 10X probe. All three lines show spikes at
+multiples of 8 MHz, the chip's clock, strongest at 16 MHz; on the cable's lower floor they show up
+to about 110 MHz. These 64 captures are not lined up: their timing spreads by 0.5 ns to 0.7 ns
+(standard deviation), so the average does not take the clock's edges out.
 
-Keep the probe at 10X: at 1X our probe, a Siglent PP215, passes only DC to 6 MHz [20], the chip's
-signal through it fell from about 81 mV to 14 to 20 mV, and the SPA found no seventh character
-even at M = 256, after 71 minutes; at 10X, before and after, it took 74 s and 37 s. Keep the
-20 MHz limit on, as spa.py and cpa.py set it: each capture's noise was 24.3 mV rms with it off,
-against 5.6 mV with it on, and almost all of the difference was FM radio.
+Keep the probe at 10X: at 1X our probe, a Siglent PP215, passes only DC to 6 MHz [20], and on that
+other morning the chip's signal through it fell from about 81 mV to between 14 mV and 20 mV. Keep
+the 20 MHz limit on, as spa.py and cpa.py set it: the same morning, at 10X, after spa.py's filter
+but before the alignment, a typical capture's noise was 29.8 mV rms with the limit off, against
+6.2 mV with it on, and almost all of the difference was FM radio.
 
-On the second board, the LED off, that morning:
+The table sums up that night on the second board, the LED off and no capacitor at C6. Both bands
+are rms, split as in "What the probe sees". Each spa.py and cpa.py number is one run's captures or
+traces; 271 captures is the fewest spa.py takes.
 
-| Second board, the LED off | Noise in one capture, rms | FM band, rms | SPA |
-|---|---|---|---|
-| 10X probe, long ground clip | 3.7 mV to 14.7 mV | 3.4 mV to 17.7 mV | M = 1 to 32: 37 s to 19 minutes |
-| 10X probe, ground spring | 2.1 mV | 0.9 mV | M = 1: 38 s, 25.5 to 32.9 sigma |
-| Coax cable, 1X, `--coax` | 1.3 mV, later 1.8 mV | 0.6 mV, later 1.5 mV | M = 1: 37 s to 38 s, 9.7 to 36.9 sigma |
-| Probe at 1X | 1.2 mV to 1.9 mV, on a signal of 14 mV to 20 mV | 0.7 mV to 0.8 mV | not found in 71 minutes |
+| Second board, the LED off | 0.5 MHz to 20 MHz | FM band | spa.py without `--low-pass` | spa.py with it | cpa.py without | cpa.py with |
+|---|---|---|---|---|---|---|
+| 10X probe, long ground clip | 1.5 mV | 6.8 mV to 11.3 mV | 4,579, 2,427 and 2,271 | 581, 581 and 540 | 1,500 | 400 |
+| 10X probe, the long clip closer to its hook | 1.5 mV | 2.0 mV | 271 and 384 | 271 and 423 | 300 | 300 |
+| 10X probe, ground spring | 1.5 mV | 1.0 mV | 271 and 271 | 271 and 271 | 300 | 300 |
+| Coax cable, `--coax`, the jumper on JP2 | 1.2 mV | 1.0 mV | 271 and 271 | 271 and 271 | 200 | 400 |
 
-At 8 MHz, through the coax cable, `--low-pass` ("The filter") saved no captures on our third board
-with a 10 Ω shunt ("A bigger shunt: more signal, and more noise" has those runs), so we leave it off
-there. We have not run spa.py or cpa.py with `--low-pass` and the ground spring.
+With the long ground clip as it first lay, `--low-pass` ("The filter") brought spa.py from 2,271 to
+4,579 captures down to 540 to 581, in three runs each way, and cpa.py from 1,500 traces to 400, in
+one run each way. With the spring or the cable every spa.py run took 271 captures, with the filter
+and without it, so those runs cannot show what it adds there. Through the cable on our fourth board,
+with a 10 Ω shunt and no LED blinking, spa.py took fewer captures with the filter on one of two days
+("The filter"). Keep the long clip's loop small, or use the spring or the cable where the board
+allows them; with the long clip, keep `--low-pass` on.
 
 ## The parasite radio
 
 The probe's long ground lead picks up more than noise: the strongest line of its FM band, at
-87.8 MHz, is a music station ("Less noise: a ground spring or a coax cable"). parasite_radio.py
-plays that station on the PC, out of the oscilloscope's own samples: a parasite radio, living off a
-wire that nobody meant as an antenna. It needs the 10X probe on channel 1, its long ground clip on
-GND with the lead hanging and its tip on T.VCC, as in "The probes". It talks only to the
-oscilloscope, so the board may run any firmware; with the board off, "Less noise: a ground spring or a coax cable" measured
-about half the FM.
+87.8 MHz, is a music station ("What the probe sees", "Less noise: a ground spring or a coax cable").
+parasite_radio.py plays that station on the PC, out of the oscilloscope's own samples: a parasite
+radio, living off a wire that nobody meant as an antenna. It needs the 10X probe on channel 1, its
+long ground clip on GND with the lead hanging and its tip on T.VCC, as in "The probes". It talks
+only to the oscilloscope, so the board may run any firmware; with the board off, the probe picked up
+about half as much FM radio ("Less noise: a ground spring or a coax cable").
 
 An FM station sends a wave at its frequency, here 87.8 million times a second, and the music
 moves that frequency up and down by up to 75 kHz [30]. The program sets the oscilloscope to take
-14 million samples, 5 million a second, for 2.8 s, with the 20 MHz limit off so that 87.8 MHz gets
-through. That is far too slow for 87.8 MHz, and that is the trick: a wave faster than half the
+14 million samples, 5 million a second, for 2.8 s, with the 20 MHz limit off, since it would weaken
+the station. That rate is far too slow for 87.8 MHz, on purpose: a wave faster than half the
 sample rate shows up in the samples as a slower one, folded down to its distance from the nearest
 multiple of the sample rate. This is called aliasing. 90 MHz is the multiple of 5 MHz nearest to
-87.8 MHz, so the station lands at 2.2 MHz, and so do the chip's own clock lines: 8 MHz lands at
+87.8 MHz, so the station lands at 2.2 MHz. The chip's own clock lines fold down too: 8 MHz lands at
 2 MHz, and 16 MHz at 1 MHz. The program keeps a band 240 kHz wide around 2.2 MHz, follows how the
 frequency there moves, and that movement is the sound: it filters it to 15 kHz and undoes the
 station's boost of the high notes, as an FM radio does, and plays it.
@@ -2041,16 +2171,17 @@ station's boost of the high notes, as an FM radio does, and plays it.
 ![The parasite radio: the station folded down, and demodulated](docs/img/radio_1_spectrum.png)
 
 A stereo station also sends a 19 kHz tone, the pilot, and its stereo part, left minus right,
-around 38 kHz [30]. In our live runs at these settings, the pilot stood 59 dB to 61 dB above the
-rest of 17 kHz to 21 kHz over each 2.8 s piece, about 1,000 times in voltage: the program read
-the station right. The other lines and humps of the upper plot are the rest of what the probe picks
-up, folded down too. This is the radio that the 20 MHz limit weakens in spa.py's and cpa.py's
-captures; `--low-pass` takes almost all of it out of the traces they use ("The filter").
-
-[docs/audio/parasite_radio.wav](docs/audio/parasite_radio.wav) is the sound of the capture in
-the figure: 2.8 s of the station, Rock FM, as parasite_radio.py plays it with `--station 87.8`.
-Download it and play it. The sound is Rock FM's broadcast, not ours, and the repository's license
-does not cover it.
+around 38 kHz [30]. The figure shows one record from our third board. In its lower plot the pilot
+stands 60 dB above the middle level around it, from 17 kHz to 21 kHz. The program prints the same
+measure for each piece, as in `the stereo pilot 55 dB above the rest`. On another day, two live
+runs at these settings on our first board gave 51 dB to 56 dB in their 16 pieces of 2.8 s: the
+program read the station right. In the upper plot, the thin spike on top of the station is one of
+the chip's own lines, at 12.8 MHz, which also lands at 2.2 MHz. While our firmware waits for a
+byte from the serial adapter, the chip goes around a loop of 5 ticks, 1.6 million times a second,
+so its current also has lines at multiples of 1.6 MHz: 12.8 MHz is the eighth. The other lines and
+humps are the rest of what the probe picks up, folded down too. This is the radio that the 20 MHz
+limit weakens in spa.py's and cpa.py's captures; `--low-pass` takes almost all of it out of the
+traces they use ("The filter").
 
 From the `rfsnitch` folder:
 
@@ -2060,24 +2191,29 @@ venv\Scripts\python parasite_radio.py --scope 192.168.1.50 --station 87.8 --wav 
 ```
 
 Put the frequency of a strong FM station where you are in place of 87.8, and the oscilloscope's
-LAN address, from its LAN settings, in place of 192.168.1.50. Without `--scope` it tries the
-address in `RFSNITCH_SCOPE_LAN`, then USB, as spa.py does. Ctrl+C stops it, and `--wav` keeps all
-the sound in a file. Without `--station` it looks at every place where broadcast channels fold and
-takes the one whose pilot stands out most; stations that fold onto the same place cannot be told
-apart, so it names them all, and the one it takes may not be the one you want. In the United
-States, add `--deemphasis 75` [30].
+LAN address, from its LAN settings ("Let Python reach the oscilloscope"), in place of 192.168.1.50.
+Without `--scope` it tries the address in `RFSNITCH_SCOPE_LAN`, then USB, as spa.py does. Ctrl+C
+stops it, and `--wav` keeps all the sound in a file. Without `--station` it looks at every place
+where broadcast channels fold and takes the one whose pilot stands out most; stations that fold onto
+the same place cannot be told apart, so it names them all, and the one it takes may not be the one
+you want. The program undoes Europe's boost of the high notes, 50 µs; where stations use 75 µs, as
+in the United States [30], add `--deemphasis 75`.
 
 The default, `--time-per-div 0.2`, gives pieces of 2.8 s; `0.1` gives 1.4 s and `0.5` gives 7 s.
-We liked 0.2 best. A capture took 2.4 s to come in over the LAN and 19 s over USB, so use the LAN:
-you hear 2.8 s of sound, then a few seconds of silence while the next piece comes in. The sound
-plays through winsound on Windows, aplay on Linux and afplay on macOS; we have tried only Windows.
+We liked 0.2 best. A station within 0.1 MHz of a multiple of half the sample rate folds too close
+to 0 Hz or to half the sample rate for the program to play it. At 0.2 (5 MSa/s) that means a
+multiple of 2.5 MHz, such as 92.5 or 100 MHz; at 0.1 (10 MSa/s) a multiple of 5 MHz, and at 0.5
+(2 MSa/s) a multiple of 1 MHz: pick another station or time base. A capture took 2.4 s to come in
+over the LAN and 19 s over USB, so use the LAN: you hear 2.8 s of sound, then a few seconds of
+silence while the next piece comes in. The sound plays through winsound on Windows, aplay on Linux
+and afplay on macOS; we have tried only Windows.
 
-## The pickup: a transformer and an amplifier
+## The pickup: a transformer and a capacitor
 
 Our pickup reads the shunt in another way: a small transformer across it, with a 100 nF capacitor in
-series, passes the changes of its voltage to an amplifier. The probe of the lessons reads one end of
-the shunt against GND; the pickup reads the voltage across the shunt and puts no ground clip on it
-("Across the shunt with two probes and Math").
+series, passes the changes of its voltage to the oscilloscope, straight or through an amplifier. The
+probe of the lessons reads one end of the shunt against GND; the pickup reads the voltage across the
+shunt and puts no ground clip on it ("Across the shunt with two probes and Math").
 
 ### The coil
 
@@ -2113,35 +2249,51 @@ that movement on, because the amplifier then sees one end of the shunt against G
 across the shunt, so the transformer gets only the difference between the two ends, and a slow
 movement of the whole supply hardly reaches it. A fast one does: the chip's side of the shunt holds
 a little charge, like a small capacitor, and following a fast movement takes a current through the
-shunt. In our tests on our third board, an LED on the same supply, blinking 100,000 times a second,
-got through the transformer about 56 times less than through a capacitor alone. At 3 MHz it got
-through the transformer a third to a half as much as through the capacitor, and above about 9 MHz
-more than through the capacitor.
+shunt. In our tests on our third board, whose 100 nF capacitor under JP2 joins T.VCC to the SMA
+connectors, an LED on the same supply, blinking 100,000 times a second, got through the transformer
+about 56 times less than through that capacitor alone. Blinking at 3 MHz, it got through the
+transformer a third to a half as much as through the capacitor, and above about 9 MHz more than
+through the capacitor. A smaller capacitor holds back more of the slow changes, whether they come
+from the supply or from the chip: with 1 nF in place of the 100 nF, a 100 kHz wave fed into the
+supply came through about 17 times weaker, and the chip's signal at 8 MHz about as strong.
 
 ### The amplifier and the 50 Ω load
 
 The voltage across the shunt is small, so an amplifier makes it bigger before the oscilloscope
 records it. Ours is an LNA, a low noise amplifier, made to add little noise of its own. Noise is the
 random wiggle that every circuit adds. The amplifier's gain is how many times bigger it makes the
-signal. The module is printed "Gain: 32dB" and "Vcc: 5V": decibels (dB) measure a ratio, and 32 dB
+signal. The module is marked "Gain: 32dB" and "Vcc: 5V": decibels (dB) measure a ratio, and 32 dB
 is about 40 times in voltage. On the Notduino with our earlier pickup ("Our pickup"), we measured
 the part of the chip's signal at the clock's frequency, 8 MHz, a smooth wave that rises and falls
 once each tick: 12 mV peak to peak (from its lowest to its highest) at the chip's VCC pin, and 382
 mV at the amplifier's output. That is 32 times bigger, through the transformer and the amplifier
-together: a little less than the 40 times of the print, and the transformer takes a small part of
-that [31].
+together: a little less than the 40 times of the marking, and the transformer takes a small part of
+that [31]. The amplifier itself gives less than its marking: on our fourth board, a sine wave fed
+into the supply came out about 31 to 32 times bigger with it than without it, for the same tone at
+T.VCC, from 5 MHz to 10 MHz ("A tone on the supply, from 0.1 MHz to 30 MHz").
 
 A coax cable made for 50 Ω, a wire inside a round shield, takes the amplifier's output to the
 oscilloscope. Amplifiers made for radio, like this one, are made to feed a 50 Ω load, the
 resistance at the far end of the cable: their gain is given for it, and the cable passes the signal
-cleanly into 50 Ω only. Into any other load, part of the signal bounces back up the cable, nearly
+cleanly into 50 Ω. Into any other load, part of the signal bounces back up the cable, nearly
 all of it at 1 MΩ, and the oscilloscope's input is 1 MΩ. So a terminator, a 50 Ω resistor in a
 small plug on channel 1, gives the amplifier the load it is made for.
+
+The amplifier's output also has a limit, which its seller does not give: into 50 Ω ours went no
+higher than about +0.9 V. On our fourth board, at 0.5 V a division, where channel 1 goes up to
++2.48 V, ten captures of the attempt "0" through it went from -0.54 V to +0.90 V. With a 10 dB
+attenuator between the transformer and the amplifier, a small SMA part that makes a signal about
+3.2 times smaller when both its sides are 50 Ω, they went from -0.20 V to +0.56 V: the low side came
+out 2.7 times smaller, the high side only 1.6 times. In our chain it divides by less: on our third
+board it made the whole trace about 2.5 times smaller, about what the low side shows here. So
+without the attenuator the amplifier flattened the tops of the highest peaks. Both attacks still
+found the password and the key through it ("The SPA through the pickup", "The CPA through the
+pickup").
 
 ### Where the secondary gets its ground
 
 The secondary's two ends go to the transformer's SMA connector, a small round connector that screws
-on: one end to its center pin, the other to its shell, the metal round it. Nothing else touches the
+on: one end to its center pin, the other to its shell, the metal around it. Nothing else touches the
 secondary, so it has no ground of its own, like a battery on a table. The amplifier screws onto that
 SMA, so the shell joins one end of the secondary to the amplifier's ground, and the coax's shield
 joins that ground to the oscilloscope's. That end becomes their 0 V. The changing field pushes along
@@ -2150,8 +2302,9 @@ moves the other end, the one on the center pin, above and below it:
 
 ![Where the secondary gets its ground](docs/img/concept_ground.png)
 
-On our bench the oscilloscope's ground also meets the board's GND, through other cables: a USB cable
-has a ground wire, and the oscilloscope and the serial adapter both go to the PC by USB.
+On our bench the oscilloscope's ground also meets the board's GND through other cables. The trigger
+probe's ground clip sits on GND ("Wire it"). A USB cable has a ground wire, and the oscilloscope and
+the serial adapter both go to the PC by USB.
 
 ### Impedance: the pickup on the shunt
 
@@ -2161,10 +2314,12 @@ coil fast ones more than slow ones. The transformer is sold as a 50 Ω part, mad
 on each side, but there is no 50 Ω inside it. At the chip's 8 MHz, well inside its range, the
 secondary gets about the primary's voltage and both coils carry about the same current, so by
 V = I × R the primary behaves like the load on the secondary. That load is the amplifier's input,
-50 Ω, says its seller, so the pickup puts about 50 Ω across the 10 Ω shunt. Each change of the
-chip's current splits between the two, and a sixth of it goes through the pickup. So each
-milliampere of change makes 8.3 mV across the shunt, against 10 mV without the pickup, and the
-amplifier gets about that voltage:
+50 Ω, says its seller. We have not measured it. If it is 50 Ω, the pickup puts about 50 Ω across the
+10 Ω shunt. Each change of the current from the supply splits between the two, and a sixth of it
+goes through the pickup. So each milliampere of it makes 8.3 mV across the shunt, against 10 mV
+without the pickup, and the amplifier gets about that voltage. At 8 MHz the chip also takes part of
+each change of its current from its own charge, and that part crosses neither ("A bigger shunt: more
+signal, and more noise"). The drawing leaves that part out:
 
 ![Impedance, and the pickup across the shunt](docs/img/concept_impedance.png)
 
@@ -2178,29 +2333,31 @@ MHz the capacitor holds back almost nothing:
 ### What the transformer keeps away from the amplifier
 
 At power-on a capacitor alone and the transformer differ too. Our third board has no large capacitor
-on its supply to slow it down, so when it powers up, its supply rises from 0 V to about 3 V in 20 to
-100 µs. A capacitor alone passes the fast part of that rise to the amplifier as a pulse, and the
-transformer only the small difference across the shunt:
+on its supply to slow it down, so when it powers up, its supply rises from 0 V to about 3 V in 20 µs
+to 100 µs. A 100 nF capacitor alone passes the fast part of that rise to the amplifier as a pulse,
+and the transformer only the small difference across the shunt:
 
 ![What the transformer keeps away from the amplifier at power-on](docs/img/concept_protect.png)
 
-The amplifier's seller gives no limit for its input, so we do not know whether 820 mV would harm it.
-Through the transformer, the most that came out was 72 mV.
+Into a 50 Ω load, in place of the amplifier, the most that came out was 820 mV through the capacitor
+alone and 72 mV through the transformer. With 1 nF in place of the 100 nF ("The transformer"), the
+capacitor alone would pass less of that rise; we have not tried it. The amplifier's seller gives no
+limit for its input, so we do not know whether 820 mV would harm it.
 
 ### A differential probe, and the pickup
 
 A differential probe does the subtraction in the probe. It has two tips, neither of them a ground
-clip, and an amplifier that sends their difference to one channel [11], as long as both tips stay
+clip, and an amplifier that sends their difference to one channel [12], as long as both tips stay
 within the voltages its manual allows [32]. It ignores what is common to both ends of the shunt far
-better than two probes and Math, over a wider range of frequencies [11], [32]. "A differential
-probe: NewAE's CW501" puts one on two of our boards, next to a 10X probe and next to the pickup.
+better than two probes and Math, over a wider range of frequencies [12], [32]. "A differential
+probe: NewAE's CW501" compares one with a 10X probe and with the pickup.
 
 Our pickup puts no ground on the shunt either, so it makes no short. The transformer's primary sits
 across the shunt and touches no ground, no wire joins it to the secondary, and one end of the
 secondary becomes the oscilloscope's ground ("Where the secondary gets its ground"). Its data sheet
 promises nothing about how much voltage it can hold between its two coils [31], so keep it on
-low-voltage boards like this one, at 3.3 V or 5 V. "The transformer" says how much of a moving
-supply still gets through it.
+low-voltage boards like ours, at 3.3 V or 5 V. "The transformer" says how much of a moving supply
+still gets through it.
 
 ![Across the shunt with no ground clip on it](docs/img/ground_differential.png)
 
@@ -2210,32 +2367,42 @@ On top of the bench of "With only an oscilloscope", the pickup needs what follow
 
 - An ATmega328P board with a 10 Ω shunt in the chip's supply, like the Notduino of the lessons: a 10
   Ω resistor at R1 in place of the kit's 51 Ω ("The shunt's size" says why the pickup takes the
-  smaller one), or our plug-in pickup, which carries its own ("Our pickup"). As in "Build the
-  board", put no jumper on JP2, JP8 or JP9. On JP2 a jumper would short the shunt or join the chip's
-  supply to the board's SMA connectors, and on JP8 and JP9 it would join the crystal to the board's
-  20-pin connector. With the firmware running, T.VCC should read 3.0 V or more, as "The probes"
-  says. We kept R5 at 51 Ω on our third board ("The setups side by side"), in its runs with the LED
-  too.
+  smaller one), or a plug-in pickup like ours, which carries its own. That one needs receptacles
+  at R1 ("Plug-in shunts") and a hook clip on a jumper wire for its supply lead ("Our pickup").
+  As in "Build the board", put no jumper on JP2, JP8 or JP9. On JP2 a jumper would short the shunt
+  or join the chip's supply to the board's SMA connectors, and on JP8 and JP9 it would join the
+  crystal to the board's 20-pin connector. With the firmware running, T.VCC should read 3.0 V or
+  more, as "The probes" says. On our fourth board our readings fit 51 Ω at R5 ("The setups side by
+  side"), in its runs with the LED too: the LED lowered T.VCC by 0.18 V, as on our first and second
+  boards ("Noise on purpose: the LED"). With it blinking, T.VCC read 2.94 V to 2.95 V on average,
+  under that 3.0 V. "Noise on purpose: the LED" says what to do if your chip resets then.
 - The pickup: a Mini-Circuits T1-1T-X65+ transformer [31] with a 100 nF C0G capacitor ("The
   transformer" and "Impedance: the pickup on the shunt" say what they do). The primary (pins 4 and
   6; pin 6 is at the index mark on the body) goes across the shunt, with the capacitor in series in
   one of its legs. The secondary goes to an SMA connector: pin 3 to its center, pin 1 to its shell.
-  Pin 2, the secondary's center tap (its middle), and pin 5 stay unconnected ("Our pickup" has
-  photos and drawings of ours). C0G, also called NP0, is a ceramic whose value stays put with
-  temperature and time.
-- The amplifier: an LNA module sold for 10 kHz to 3 GHz and 32 dB of gain, with SMA connectors. Ours
-  sits on SMA adapters screwed between it and the transformer's SMA connector ("Our pickup"), and
-  takes 5 V from its USB-C socket. Power it from a USB hub that does not feed the USB-serial
-  adapter, as we do: on our bench, plugging it into the adapter's hub reset the chip 3 times in 6.
-- A 50 Ω coax cable from the amplifier's SMA to the oscilloscope's input connector, a BNC, and a 50
-  Ω feed-through terminator for channel 1 (see "The amplifier and the 50 Ω load").
-- Jumper wires, USB cables for the adapter, the amplifier and the oscilloscope, and a USB hub for
-  the amplifier that does not feed the USB-serial adapter.
+  With pin 4 on the supply's side of the shunt, the traces through our amplifier show the chip's
+  work as peaks: we call that the right way round. With pin 4 on the chip's side they show dips,
+  and either way works. Pin 2, the secondary's center tap (its middle), and pin 5 stay unconnected
+  ("Our pickup" has photos and drawings of ours). C0G, also called NP0, is a ceramic whose value
+  stays put with temperature and time.
+- The amplifier, which is optional: both attacks also worked without it ("The pickup with no
+  amplifier"). Ours is an LNA module sold for 10 kHz to 3 GHz and 32 dB of gain, with SMA
+  connectors. It sits on SMA adapters screwed between it and the transformer's SMA connector ("Our
+  pickup"), and takes 5 V from its USB-C socket. Power it from a USB hub that does not feed the
+  USB-serial adapter, as we do: on our bench, plugging it into the adapter's hub reset the chip 3
+  times in 6.
+- An SMA male to male adapter, to join the transformer's SMA connector to the amplifier's if both
+  are female, with the thread on the outside, as on our amplifier and our earlier pickup.
+- A 50 Ω coax cable, SMA male to BNC male, from the amplifier to the oscilloscope, or from the
+  transformer's SMA connector with no amplifier, and a 50 Ω feed-through terminator for channel 1
+  (see "The amplifier and the 50 Ω load" and "The pickup with no amplifier").
+- Jumper wires and USB cables for the adapter and the oscilloscope. With the amplifier, also a USB
+  cable for its USB-C socket and a USB hub for it that does not feed the USB-serial adapter.
 - Optional, for the noise: a Bus Pirate 6 [28] and a red LED.
 
 ### Parts that are not ideal
 
-For the lessons and the pickup you need change nothing: both attacks worked with the parts we had.
+For the lessons and the pickup no part needs upgrading: both attacks worked with the parts we had.
 Some capacitors on our boards are not C0G, and not all our resistors are thin film. We have not
 measured what that changes on our bench. What to know about them:
 
@@ -2245,13 +2412,14 @@ measured what that changes on our bench. What to know about them:
   knock or a vibration makes a voltage across them [33], as in a microphone. Murata lists class 2
   for decoupling, the job of C1 to C5, which keep the supply steady, and class 1 for tuning and
   matching [34], jobs where the value must stay put. The 100 nF in series with the transformer's
-  primary carries the signal, which is why "What the pickup needs" asks for a C0G one there.
+  primary carries the signal, a job Murata calls coupling and lists for both classes [34]. We used
+  C0G there, as "What the pickup needs" asks, and have not tried a class 2 one.
 - Thin film resistors add less noise of their own than thick film ones: "Thin film exhibits lower
   noise, beneficial for low-level analog signals" [35].
 
 ### Plug-in shunts
 
-To try several shunts on one board, we made them plug in. It is a quick hack, not a good part:
+To try several shunts on one board, we made them plug in, as a quick hack:
 
 ![A plug-in shunt, step by step](docs/img/shunt_plug_steps.jpg)
 
@@ -2267,7 +2435,14 @@ To try several shunts on one board, we made them plug in. It is a quick hack, no
 5. Ours: 10 Ω, 22 Ω and 51 Ω.
 6. Desolder R1 and solder a pin receptacle in each of its two holes, the receptacles of "A second
    board, with only C1 on its supply". A shunt then plugs in R1's place. Swap shunts with the serial
-   adapter unplugged: with R1 out, AVCC keeps the supply and VCC has none.
+   adapter unplugged: with R1's place empty, VCC loses its feed through the shunt while AVCC keeps
+   the supply, against the data sheet's rule that AVCC stays within 0.3 V of VCC [8].
+7. With a shunt in and the firmware running, put the multimeter on DC volts across JP2's pins 1
+   and 2, R1's two ends, and divide the reading by the shunt's value. On our fourth board, at 8 MHz
+   and 3.3 V, ours read 26.13 mV with 10 Ω, 57.10 mV with 22 Ω and 128.6 mV with 51 Ω: 2.5 mA to
+   2.6 mA each time. A reading that wanders, or a current far from what your other shunts give, can
+   mean a shunt that does not sit right: unplug the serial adapter, push the shunt home, plug the
+   adapter back in and read again.
 
 The receptacles and the extra legs add a little resistance of their own and act a little like a
 coil ("The coil"), and a contact that moves changes what you measure. They are fine for comparing
@@ -2294,9 +2469,16 @@ Wire everything with all the USB cables unplugged. On the Notduino, the pins com
 
 The trigger probe's ground clip is joined to the oscilloscope's ground: put it on GND only ("The
 oscilloscope's ground" says why). Keep its switch at 1X, as in the lessons; at 10X, where the probe
-divides the voltage by 10, it triggers too, at the level spa.py sets. Screw on both of the
-amplifier's cables before you plug in its USB-C, and never plug or unplug them while it has power:
-its seller forbids it.
+divides the voltage by 10, it triggers too, at the level spa.py sets. Screw the amplifier onto
+the transformer's SMA and its coax cable onto its output before you plug in its USB-C, and never
+connect or disconnect either while it has power: its seller forbids it. With no amplifier, the coax
+cable goes from the transformer's SMA to channel 1, through the 50 Ω terminator ("The pickup with no
+amplifier"). Before you plug in any USB cable, check on the multimeter's ohms range that neither JP2
+pin 1 nor pin 2 reads close to 0 Ω to the shell of the transformer's SMA connector, which becomes
+the oscilloscope's ground ("Our pickup", step 6). The trigger probe's ground clip also joins that
+ground to GND. On a kit built as NewAE ships it, C6's 220 µF sits between JP2 pin 1 and GND, so the
+reading can start low and climb while the meter's small current fills C6. A short still reads close
+to 0 Ω after a few seconds.
 
 ### The pickup's bench
 
@@ -2308,24 +2490,26 @@ its seller forbids it.
   <img src="docs/img/bench_lna.jpg" height="400" alt="The amplifier on the transformer">
 </p>
 
-- The oscilloscope, a Siglent SDS1202X-E [14]. Two signal cables go into its front: the amplifier's
-  output into channel 1, through the small black block (a 50 Ω terminator), and the trigger probe
-  into EXT. A USB cable at the back goes to the PC, which sets up the oscilloscope and reads every
-  capture. Its screen shows the trigger menu: it starts a capture when the signal at EXT rises
-  (Source EXT, Slope Rising). spa.py and cpa.py set channel 1 (or the channel that `--channel`
-  names), the time scale and the trigger themselves, and turn the other channel off.
+- The oscilloscope, a Siglent SDS1202X-E [10]. The amplifier's output goes into its channel 1,
+  through the small black block (a 50 Ω terminator), and the trigger probe into EXT. A USB cable at
+  the back goes to the PC, which sets up the oscilloscope and reads every capture. Its screen shows
+  the trigger menu: it takes a capture when the signal at EXT rises (Source EXT, Slope Rising).
+  spa.py and cpa.py set channel 1 (or the channel that `--channel` names), the time scale and the
+  trigger themselves, and turn the other channel off.
 - The purple board is the target, our third Notduino [1]. Its long black chip is an ATmega328P [8],
-  with an 8 MHz crystal next to it, the part that sets the speed of the chip's clock. It runs at 3.3
-  V and holds the password.
+  with an 8 MHz crystal next to it, the part that sets the speed of the chip's clock. It runs at
+  3.3 V and holds the password. The runs below are from our fourth board, which takes the pickup
+  in R1's place too.
 - The shunt is a 10 Ω resistor, and the pickup is our name for the transformer with its 100 nF
-  capacitor. On our third board they are one part, held together by epoxy, that plugs in and comes
-  out ("Our pickup"). The red clip takes the board's VCC to one end of the shunt, and the other end
+  capacitor. In our plug-in pickup they are one part, held together by epoxy, that plugs in and
+  comes out ("Our pickup"). A clip takes the board's VCC to one end of the shunt, and the other end
   feeds the chip's VCC pin, so the current into that pin goes through the shunt. On a Notduino built
   from NewAE's kit, the shunt is R1 and the pickup is soldered across it ("What the pickup needs"
-  and "Wire it" say where each part goes). On this bench the transformer is connected the other way
-  round, so our traces through it show the chip's work as dips, as the probe does; the right way
-  round they would show peaks. Either way works: spa.py compares traces with each other, and
-  cpa.py's statistics ignore the sign.
+  and "Wire it" say where each part goes). In the photos the pickup's two leads are swapped ("Our
+  pickup"), so the screen in them shows the chip's work as dips. In the runs below the transformer
+  is connected the right way round ("What the pickup needs"), so our traces through it show the
+  chip's work as peaks, where the probe shows dips. Either way works: spa.py compares traces with
+  each other, and cpa.py's statistics ignore the sign.
 - The small green board is the amplifier, the LNA. Its input sits on the transformer's SMA
   connector, a small round connector that screws on, and it makes the transformer's tiny signal
   bigger. A USB-C cable powers it, and the coax cable takes its output to channel 1.
@@ -2335,7 +2519,7 @@ its seller forbids it.
   chip through it, and it also powers the board at 3.3 V.
 - The box with the screen is a Bus Pirate 6 [28]. It blinks a red LED on the board's supply, to make
   the bench noisier on purpose. The LED's long leg (the anode) goes to the board's VCC before the
-  shunt, on the end the red clip holds, and its short leg to the Bus Pirate's pin IO7. The Bus
+  shunt, on the end the clip holds, and its short leg to the Bus Pirate's pin IO7. The Bus
   Pirate's GND goes to the board's GND. The two are optional (see "Noise on purpose: the LED").
 
 The drawing shows how these parts join, from the chip's current to the screen:
@@ -2347,12 +2531,15 @@ The drawing shows how these parts join, from the chip's current to the screen:
 In the bench photos the pickup is the small block under the amplifier's input, where the white case
 of its transformer, a T1-1T-X65+, and its SMA connector show. Its 100 nF capacitor and its own 10 Ω
 shunt sit in epoxy on the side of that case where the transformer's pins come out. The pickup takes
-R1's place, which on our third board has receptacles, small sockets that take a part's leads. One
-wire of the pickup goes into R1's receptacle on the side of the T.VCC test point, which joins the
-chip's VCC pin, and a red wire brings the board's VCC from JP2's pin 1, on R1's supply side, to a
-red clip on the pickup's other wire. The current into the chip's VCC pin then goes through the shunt
-in the epoxy. The two wires can swap places; that turns the trace over, and either way works. We
-soldered it by hand as a rough prototype, to use until rfsnitch's own printed circuit board arrives.
+R1's place, which on our fourth board has receptacles, small sockets that take a part's leads, as on
+our third board in the bench photos. One lead of the pickup goes into R1's receptacle on the side of
+the T.VCC test point, which joins the chip's VCC pin. A red wire brings the board's VCC from JP2's
+pin 1, R1's supply end, to a clip on the other lead, the one at the capacitor's end of the
+shunt, as the drawings below show. The current into the chip's VCC pin then goes through the shunt
+in the epoxy. Which lead takes the supply sets which way the trace points: fed this way, the pickup
+shows the chip's work as peaks, and with its two leads swapped, as dips. Either way works ("The
+pickup's bench"). We soldered it by hand as a rough prototype, to use until rfsnitch's own printed
+circuit board arrives.
 
 To put it in:
 
@@ -2361,60 +2548,67 @@ To put it in:
    and 2 one shorts the shunt, and on pins 2 and 4 one puts the chip's supply on X1 and X2, the
    board's own SMA connectors ("Build the board"). Then take the shunt out of R1's place. On the
    multimeter's ohms range, find the receptacle there that reads close to 0 Ω to the T.VCC test
-   point, and plug one wire of the pickup into it.
+   point, and plug into it the pickup's lead at the shunt's end away from the capacitor.
 3. Find JP2's pin 1: of JP2's pins, only pin 1 reads close to 0 Ω to R1's other receptacle, which
-   stays empty. Put the red wire on it, and the red clip on the pickup's other wire.
+   stays empty. On a board with C6, JP2's GND pins can also read low at first, then climb. Put the
+   red wire on pin 1, and the clip on the pickup's other lead, at the capacitor's end.
 4. Screw the amplifier onto the transformer's SMA connector, never onto X1 or X2; ours sits on SMA
    adapters screwed between the two, as the photos below show. Put its coax cable on channel 1,
    through the 50 Ω terminator ("Wire it"), with the adapters, the amplifier and the cable away from
-   the red clip and the board.
+   the clip and the board. Tape the amplifier's coax and USB-C cables to the table
+   ("Good habits"), so that they do not pull the pickup out of its receptacle.
 5. Check that R1's empty receptacle reads about 10 Ω to T.VCC: the red wire and the pickup's shunt.
    Any other reading means a wire in the wrong place or a fault in the pickup.
-6. Check that neither R1's empty receptacle nor T.VCC reads close to 0 Ω to the shell of the
-   transformer's SMA connector. That shell becomes the oscilloscope's ground, so a reading near 0 Ω
-   there is a short circuit, from something that touches the shell or from a fault inside the
+6. Check that neither R1's empty receptacle nor T.VCC still reads close to 0 Ω to the shell of the
+   transformer's SMA connector after a few seconds: a capacitor on the supply can make the reading
+   start low ("Wire it"). That shell becomes the oscilloscope's ground, which the trigger probe's
+   ground clip joins to GND. So a reading that stays near 0 Ω there is a short circuit, from
+   something that carries the board's VCC and touches the shell or GND, or from a fault inside the
    pickup: find it before you plug anything in.
 7. Plug the USB cables back in. With the firmware running, the multimeter on DC volts and its black
    lead on GND, T.VCC should read 3.0 V or more ("The probes" says what to do if it reads less).
 
 To take it out, unplug all the USB cables, unscrew the amplifier from the transformer's SMA
 connector, take the red wire off JP2 and the pickup out of R1's place, and put a shunt back there:
-with R1's place empty, AVCC keeps the supply and VCC has none ("Plug-in shunts").
+with R1's place empty, VCC loses its feed through the shunt ("Plug-in shunts"). If the pickup
+comes out of its receptacle while the board has power, as ours once did, unplug the serial adapter
+at once, then put the pickup back with the steps above.
 
 Connect the amplifier only to the transformer's SMA connector: with a jumper on JP2's pins 2 and 4,
 X1 and X2 carry the chip's supply. Keep the transformer's SMA connector, the SMA adapters screwed
-between it and the amplifier, and the amplifier from touching the board and the red clip, which
+between it and the amplifier, and the amplifier from touching the board and the clip, which
 carries the board's VCC. Their metal shells and the amplifier's ground become the oscilloscope's
 ground, and the secondary, a coil of about 0.2 Ω ("The coil"), joins the connector's center pin to
-its shell, so any of them on a point but GND makes a short circuit ("A ground clip on anything but
-GND makes a short circuit").
+its shell, so any of them on a point other than GND makes a short circuit ("A ground clip on
+anything but GND makes a short circuit").
 
 <p align="center">
   <img src="docs/img/pickup_plugged_in.jpg" height="340" alt="Our plug-in pickup on the board">
   <img src="docs/img/pickup_plugged_in_drawn.png" height="340" alt="How it plugs in, drawn">
 </p>
 <p align="center">
-  <img src="docs/img/pickup_epoxy.jpg" height="300" alt="Our plug-in pickup in its epoxy">
-  <img src="docs/img/pickup_epoxy_drawn.png" height="300" alt="The plug-in pickup, drawn">
+  <img src="docs/img/pickup_now.jpg" height="260" alt="Our pickup, a clip on its supply lead">
+  <img src="docs/img/pickup_epoxy_drawn.png" height="260" alt="The plug-in pickup, drawn">
 </p>
 
 At the top, the pickup on our third board, the amplifier above it, and the red clip on one of its
-wires. Below, the pickup off the board. Its drawing shows the transformer as its core and its two
-coils; the epoxy covers the shunt, the capacitor and the joints. It puts the capacitor on the
-supply's side of the primary. We did not note which side ours has: the parts list of "What the
-pickup needs" lets it go on either side, and says what C0G means. Move the pickup only to another
-low-voltage board, at 3.3 V or 5 V and powered through a USB port of a PC, straight or through a USB
-hub, as ours is, never to one inside anything that plugs into a wall socket ("A differential probe,
-and the pickup", "Good habits"). Check that board as "Probes on a board you did not build" says
-before the trigger probe goes on. There its own shunt must be the only path from the supply to each
-VCC pin of the chip, and the capacitors between it and the chip come off, as "The usual changes"
-says. Its 10 Ω drops 10 mV for each mA the chip draws, so check the chip's VCC with the pickup in
-place.
+leads. Below, the pickup off the board, with SMA adapters on the transformer's SMA connector and a
+green clip, with a red wire, on the lead that takes the supply. Its drawing shows the transformer
+as its core and its two coils; the epoxy covers the shunt, the capacitor and the joints. As in the
+drawing, the capacitor sits at the end of the shunt that takes the supply. The parts list of "What
+the pickup needs" lets it go on either side of the primary, and says what C0G means. Move the
+pickup only to another low-voltage board, at 3.3 V or 5 V and powered through a USB port of a PC,
+straight or through a USB hub, as ours is, never to one inside anything that plugs into a wall
+socket ("A differential probe, and the pickup", "Good habits"). Check that board as "Probes on a
+board you did not build" says before the trigger probe goes on. There the pickup's shunt must be the
+only path from the supply to each VCC pin of the chip, and the capacitors between it and the chip
+come off, as "The usual changes" says. Its 10 Ω drops 10 mV for each mA the chip draws, so check the
+chip's VCC with the pickup in place.
 
-An earlier pickup, on another Notduino of ours with a 10 Ω shunt at R1, shows the same parts with
-no epoxy. Its shunt is the blue resistor at R1. Thin wires join the shunt's two ends to the
-transformer, the white block in an eight-pin socket; the two positions at the socket's notched end
-stay unused.
+In the photos below, an earlier pickup, soldered across R1 on another Notduino of ours with a 10 Ω
+shunt, shows the same parts with no epoxy. Its shunt is the blue resistor at R1. Thin wires join the
+shunt's two ends to the transformer, the white block in an eight-pin socket; the two positions at
+the socket's notched end stay unused.
 
 <p align="center">
   <img src="docs/img/pickup_on_board.jpg" height="300" alt="An earlier pickup across R1">
@@ -2429,7 +2623,7 @@ stay unused.
 </p>
 
 The two photos under it show that earlier pickup out of the board, from the side and from below. The
-100 nF C0G capacitor is the pale part across the socket. One end is on pin 4, of the primary, and
+100 nF C0G capacitor is the pale part across the socket. One end is on pin 4 of the primary, and
 the other on the wire to the shunt. Nothing on the primary's side, pins 4 and 6, the capacitor and
 the wires to the shunt, may touch the secondary's side, pins 1, 2 and 3 and the transformer's SMA
 connector: pin 2 joins the middle of the secondary inside the transformer. The socket's legs under
@@ -2443,14 +2637,16 @@ The photos show jumpers. On the earlier pickup's board an orange one sits on JP2
 a blue one by the crystal on JP8. On our third board a green one sits on JP2's pins 2 and 4 in the
 top photo, and green ones sit on JP8 and JP9 in the bench photos. "Build the board" says what each
 joins: with nothing plugged into the board's own SMA connectors, X1 and X2, or into its 20-pin
-connector, they do nothing here, and it asks you to leave them all off.
+connector, they do nothing here, and it asks you to leave them all off. On the earlier pickup's
+board a green one also sits at one end of JP3, the header by the chip that brings out PC0 to PC5 and
+GND; leave JP3 without one too.
 
 ### The SPA through the pickup
 
-The SPA of the lessons runs through the pickup and its amplifier too, on our third board, where the
-transformer is connected the other way round. With the password firmware on the chip ("Load the
-firmware"), from the `rfsnitch` folder, the command is the lessons' without `--probe` and
-`--low-pass`:
+The SPA of the lessons runs through the pickup and its amplifier too, on our fourth board. With the
+password firmware on the chip ("Load the firmware"), from the `rfsnitch` folder, the command is the
+lessons' without `--probe` and `--low-pass`. With no amplifier, add `--volts-per-div 0.02` to
+spa.py and cpa.py ("The pickup with no amplifier"). With the amplifier:
 
 ```
 venv\Scripts\python spa.py --port COM5
@@ -2460,80 +2656,89 @@ This is a real run on the bench of "The pickup's bench", with the LED off:
 
 ```
 scope: Siglent Technologies SDS1202X-E over USB (USB0::62701::60986::<serial number>::0::INSTR)
-auto offset, probe at +0 V: -0.832 to +0.408 V (-0.712 to +0.368 V at 0.05 and 99.95 %), the larger peaks negative, 2.6 times the others
-auto offset: +0.16 V, the window -1.160 to +0.832 V
-position 0: 'd' at 21.0 sigma, M = 1, 5 s
-position 1: 'r' at 22.0 sigma, M = 1, 5 s
-position 2: '3' at 21.9 sigma, M = 1, 5 s
-position 3: 'g' at 27.0 sigma, M = 1, 5 s
-position 4: 'c' at 24.6 sigma, M = 1, 5 s
-position 5: 'l' at 23.4 sigma, M = 1, 5 s
-position 6: '4' at 33.7 sigma, M = 1, 5 s
+auto offset, probe at +0 V: -0.528 to +0.864 V (-0.496 to +0.848 V at 0.05 and 99.95 %), the larger peaks positive, 2.2 times the others
+auto offset: -0.16 V, the window -0.840 to +1.152 V
+position 0: 'd' at 34.6 sigma and 35.9 on new captures, M = 1, 6 s
+position 1: 'r' at 34.4 sigma and 34.4 on new captures, M = 1, 6 s
+position 2: '3' at 38.9 sigma and 37.7 on new captures, M = 1, 6 s
+position 3: 'g' at 49.0 sigma and 49.6 on new captures, M = 1, 6 s
+position 4: 'c' at 55.1 sigma and 54.1 on new captures, M = 1, 6 s
+position 5: 'l' at 39.9 sigma and 41.7 on new captures, M = 1, 6 s
+position 6: '4', and the target answered OK, M = 1, 5 s
 password: dr3gcl4
-259 captures in 37 s
-alignment: the captures moved up to 1.84 ns, with a standard deviation of 0.61 ns
+271 captures in 40 s
+alignment: the captures moved up to 1.44 ns, with a standard deviation of 0.59 ns
 ```
 
-With the LED blinking at 100 kHz, the winners stood
-5.6 to 8.3 sigma above the others, against 21.0 to 33.7 with the LED off. That was still enough
-at M = 1, and the password came out in 37 s; in an earlier run with the LED, the first position
-needed M = 2.
+The first `auto offset` line says `the larger peaks positive`: through the pickup the chip's work
+shows as peaks. With the LED blinking at 100 kHz, the same command seven minutes later found the
+password at M = 1 too, in 40 s, with the winners 14.5 to 19.7 sigma above the others, against
+34.4 to 55.1 with the LED off.
 
 If it does not work through the pickup:
 
 - If the `auto offset` line ends with a warning that the traces span only a few codes, check the
-  pickup and the amplifier's power.
+  pickup and the amplifier's power. With no amplifier, add `--volts-per-div 0.02` ("The pickup with
+  no amplifier").
 - If spa.py's output mentions `a larger volts per division`, first check that the 50 Ω terminator is
   on channel 1 ("The amplifier and the 50 Ω load"), and if it is not, unplug the amplifier's USB-C
   before you put it on ("Wire it"), plug the USB-C back in, and run again. If it was on, add
   `--volts-per-div 0.5`, one step above the 0.2 that spa.py sets without `--probe`.
-- If M keeps doubling, check the cables and the amplifier's power: in the runs of this README, M
-  stayed at 1 or 2 through the transformer and the amplifier.
+- If M keeps doubling, check the cables and the amplifier's power: in every run of this README
+  through the transformer, with or without an amplifier, M stayed at 1.
+- "Setup problems we met" has more of what went wrong on our bench.
 
-Through the pickup the lessons' figures look like this, from captures on this bench; the noise
-figures with the LED blinking at 100 kHz.
+Through the pickup the lessons' figures look like this, from captures taken in the minutes around
+the run above; the noise figures with the LED blinking at 100 kHz.
 
 ![One capture of the attempt "0"](docs/img/spa_1_one_capture.png)
 
 This is one capture while the chip checks a wrong password, "0". It swings around 0 V because only
 the changes of the shunt's voltage get through, made bigger by the amplifier. Our pickup's
-transformer is connected the other way round, so the bursts show as dips here, as through the probe;
-the right way round they would show as peaks. That changes nothing for the SPA: it only compares
-traces with each other.
+transformer is connected the right way round, so the bursts show as peaks here, where the probe
+shows dips. That changes nothing for the SPA: it only compares traces with each other.
 
 ![Noise: the LED on the same supply](docs/img/spa_2_noise.png)
 
 The top trace is the noisiest of 64 captures with the LED blinking. The middle one is the average of
 the 64. The bottom one is the top minus the middle: what is left is the noise. The top two look
 alike, because the noise is small next to the chip's bursts; the bottom one shows it alone. Every
-5 µs the noise steps up or down by about 45 mV at the oscilloscope: that is the LED switching.
-The LED and the chip share the board's supply, so the trace moves each time the LED switches.
+5 µs the noise steps up or down by about 50 mV to 60 mV at the oscilloscope: that is the LED
+switching. The LED takes its current before the shunt, but it makes the supply climb and fall. The
+chip holds charge like a small capacitor, so it takes more current through the shunt while the
+supply climbs and less while it falls: that current steps each time the LED switches ("The LED's
+mountains through the CW501").
 
 The LED does not know when the chip works, so its steps fall at a different place in each capture,
-while the chip's pattern stays at the same place. Each capture with the LED was 32 mV to 37 mV rms
-away from the average, 13 mV to 24 mV with the LED off, and the noise left in the average of the 64
-was about 4 mV rms.
+while the chip's pattern stays at the same place. Each capture with the LED was 30 mV to 42 mV rms
+away from the average, 12 mV to 27 mV with the LED off, and the noise left in the average of the 64
+was about 5 mV rms.
 
 The LED blinks 100,000 times a second, so it steps every 5 µs and stays put in between: that is
 slow. So a filter can take away the slow part and keep the fast part.
 
 ![The filter on the same capture](docs/img/spa_3_filter.png)
 
-The steps are gone. The short spikes at each switch are fast, so the filter keeps them. After
-the filter, each capture with the LED was 20 mV to 27 mV rms away from the average, instead of
-32 mV to 37 mV.
+The steps are gone. The short spikes at each switch are fast, so the filter keeps them. After the
+filter, each capture with the LED was 17 mV to 30 mV rms away from the average, instead of 30 mV to
+42 mV.
 
-Leave `--low-pass` off with the pickup and its amplifier: there it gained little on our bench. In
-four runs with it and four without, half of them with the LED blinking, spa.py took as many captures
-with it as without it, 259 without the LED and 555 with the LED blinking, and cpa.py needed about as
-many, 225 to 425 with it and 225 to 300 without it (medians, counted as "How many captures" does).
-On another night, one cpa.py run through the same pickup and amplifier needed a median of 250
-traces, and 200 once put through the low-pass filter afterwards.
+Leave `--low-pass` off with the pickup and its amplifier: it made no attack faster on our bench.
+On the day of the run above, spa.py ran 16 times through the pickup and its amplifier, 4 times
+without the option and 12 with it, half of them with the LED blinking. Each run took 271 captures,
+the fewest spa.py takes, so the count cannot tell them apart. With the LED off, the weakest
+position of each run stood at 18.4 and 34.4 sigma without the option and at 21.5 to 25.3 with it;
+with the LED blinking, at 12.7 and 14.5 against 14.0 to 16.5. cpa.py ran eight times on 1,000
+traces without the option, four of them with the LED blinking, and found the key each time. Over
+20 random orders of each run's traces, the key needed medians of 150 to 250 captures, and put
+through the filter of `--low-pass` afterwards 150 to 300: the same or more in each run (counted
+as "How many captures" does).
 
 ![The same edge in 16 captures](docs/img/spa_4_align.png)
 
-In 64 captures of the same attempt, the shifts spread over 2.3 ns, with a standard deviation of 0.6
-ns. Lined up, the median capture was 11.9 mV rms away from the average instead of 15.2 mV.
+In 64 captures of the same attempt, the shifts spread over 2.4 ns, with a standard deviation of
+0.6 ns. From 4 µs before the trigger to 24 µs after it, the median capture was 12.6 mV rms away
+from the average once lined up, instead of 16.6 mV.
 
 Through the pickup too, the right first character parts from the wrong one at the tick of 3.5 µs,
 the wrong candidates stay near the reference, and each right character shows up 1.25 µs after the
@@ -2545,18 +2750,18 @@ one before:
 
 ![The score of each candidate, first character](docs/img/spa_7_scores_first.png)
 
-"d" scores 10.3 times the average wrong candidate: the figure divides each score by that average, so
-10.3 is a ratio.
+"d" scores 15.5 times the average wrong candidate: the figure divides each score by that average, so
+that number is a ratio.
 
 ![The score of each candidate, second character](docs/img/spa_8_scores_second.png)
 
-"dr" wins, at 11.3 times the average wrong one.
+"dr" wins, at 15.7 times the average wrong one.
 
 ![Each right character](docs/img/spa_9_each_character.png)
 
 ### The CPA through the pickup
 
-From the `rfsnitch` folder, with the AES firmware on the chip:
+From the `rfsnitch` folder, with the AES firmware on the chip ("Load the AES firmware"):
 
 ```
 venv\Scripts\python cpa.py --port COM5
@@ -2566,68 +2771,72 @@ This is a real run on the bench of "The pickup's bench", with the LED off:
 
 ```
 scope: Siglent Technologies SDS1202X-E over USB (USB0::62701::60986::<serial number>::0::INSTR)
-auto offset, probe at +0 V: -0.952 to +0.464 V (-0.872 to +0.424 V at 0.05 and 99.95 %), the larger peaks negative, 3.1 times the others
-auto offset: +0.2 V, the window -1.200 to +0.792 V
-50 traces: 6481335763c98f2d343c63332d816579 does not check out, 8 s
-100 traces: 642d3367636c342d343063332d6b6579 does not check out, 17 s
-150 traces: 642d3367636c342d343063332d6b6579 does not check out, 25 s
-200 traces: 64723367636c342d343063332d6b6579 checks out, 33 s
+auto offset, probe at +0 V: -0.616 to +0.864 V (-0.568 to +0.856 V at 0.05 and 99.95 %), the larger peaks positive, 2.2 times the others
+auto offset: -0.16 V, the window -0.840 to +1.152 V
+50 traces: 641a936c636c349b340763332da16579 does not check out, 9 s
+100 traces: 64723367636c342d343063332d6b6579 checks out, 17 s
 byte  guess  peak |r|  best wrong  at (us)
-   0     64     0.824       0.400    31.53
-   1     72     0.400       0.387    37.80
-   2     33     0.603       0.375    64.66
-   3     67     0.595       0.416    62.03
-   4     63     0.750       0.397    55.89
-   5     6c     0.660       0.383    49.90
-   6     34     0.451       0.360    36.78
-   7     2d     0.610       0.361    64.52
-   8     34     0.780       0.381    38.04
-   9     30     0.627       0.362    58.02
-  10     63     0.813       0.402    51.54
-  11     33     0.692       0.343    47.01
-  12     2d     0.891       0.360    41.27
-  13     6b     0.486       0.371    44.14
-  14     65     0.808       0.357    59.66
-  15     79     0.908       0.378    46.52
+   0     64     0.876       0.481    31.51
+   1     72     0.537       0.504    37.79
+   2     33     0.693       0.494    64.67
+   3     67     0.660       0.521    58.26
+   4     63     0.809       0.483    57.39
+   5     6c     0.732       0.517    47.88
+   6     34     0.608       0.488    36.77
+   7     2d     0.493       0.475    47.13
+   8     34     0.805       0.517    64.02
+   9     30     0.623       0.487    56.00
+  10     63     0.867       0.480    51.56
+  11     33     0.769       0.532    47.00
+  12     2d     0.814       0.491    41.07
+  13     6b     0.594       0.500    64.13
+  14     65     0.908       0.504    59.68
+  15     79     0.845       0.516    46.50
 key: 64723367636c342d343063332d6b6579
 key as text: dr3gcl4-40c3-key
-found with 200 traces in 33 s
-alignment: the captures moved up to 9.48 ns, with a standard deviation of 2.18 ns
+found with 100 traces in 17 s
+alignment: the captures moved up to 9.34 ns, with a standard deviation of 2.17 ns
 ```
 
-With 200 traces, chance gives the wrong guesses more correlation than with the 1,000 captures of the
-figures below: the best wrong guess of each byte reached 0.34 to 0.42 here. With the LED blinking at
-100 kHz, the next run found the key with 650 traces, in 110 s.
+With 100 traces, chance gives the wrong guesses more correlation than with the 1,000 captures of the
+figures below: the best wrong guess of each byte reached 0.475 to 0.532 here. With the LED blinking
+at 100 kHz, the same command six minutes later found the key with 250 traces, in 43 s.
 
-The CPA lesson's figures look like this through the pickup, from three sets of 1,000 captures on
-this bench, two with the LED off and one with it blinking at 100 kHz:
+If cpa.py's output mentions `a larger volts per division`, check the same things as for spa.py
+("The SPA through the pickup").
+
+The CPA lesson's figures look like this through the pickup, from three sets of 1,000 captures taken
+in the minutes after the run above, two with the LED off and one with it blinking at 100 kHz:
 
 ![One capture of the encryption](docs/img/cpa_1_one_capture.png)
 
 ![The power follows the data](docs/img/cpa_2_power_follows_data.png)
 
-Here 1,000 captures, at 31.53 µs: each 1 bit makes the dip about 20 mV deeper, and around the
-average of their column the dots spread with a standard deviation of 19.5 mV, about as much as the
-step. With the transformer connected the other way round, more current makes a deeper dip here too.
+Here 1,000 captures, at 31.52 µs: each 1 bit makes the peak about 15 mV higher, and around the
+average of their column the dots spread with a standard deviation of 13.4 mV. With the transformer
+connected the right way round, more current makes a higher peak here, where through the probe it
+makes a deeper dip.
 
 ![The correlation of each guess](docs/img/cpa_3_correlation.png)
 
-The right guess reaches -0.82 at 31.53 µs; right after the dip the trace swings back up, and there,
-at 31.60 µs, the right guess reaches +0.60. It reaches -0.75 again at 50 µs. The 255 wrong guesses
-stay within about 0.25 of zero, and with the 200 traces of the run above the best wrong guess of
-byte 0 reached 0.40.
+The right guess reaches +0.85 at 31.52 µs; right after the peak the trace swings back down, and
+there, at 31.60 µs, the right guess reaches -0.62. It reaches +0.77 again at 50.06 µs. The 255 wrong
+guesses stay within about 0.28 of zero, and with the 100 traces of the run above the best wrong
+guess of byte 0 reached 0.481.
 
 ![The largest |r| of each guess](docs/img/cpa_4_guesses.png)
 
-For byte 0 the right guess, 0x64, reaches 0.82, and the best wrong guess, 0x90, 0.25. The XOR before
-the S-box reaches |r| = 0.965 at 8.53 µs, the guess with every bit flipped the same, and a guess one
-bit away 0.70 to 0.78.
+For byte 0 the right guess, 0x64, reaches 0.85, and the best wrong guess, 0xD6, 0.28. The XOR before
+the S-box reaches |r| = 0.964 at 8.54 µs, the same as the guess with every bit flipped, and a guess
+one bit away 0.69 to 0.86. Guesses further from the right one come close too, at other moments,
+each tied with its flipped guess: 0x30 reaches 0.963 at 8.30 µs, 0x02 0.92 at 8.05 µs and 0x55 0.90
+at 9.14 µs. We have not looked into why.
 
 ![Each byte leaks when the chip works on it](docs/img/cpa_5_each_byte.png)
 
-The peaks run from 0.33 for byte 1 to 0.89 for byte 12. Cut at 44 µs, right after the lookups, the
-same captures gave no key, even all 1,000 of them, with six bytes still wrong. Byte 1 leaks least:
-with all 1,000 captures, its right guess reaches 0.33, and the best wrong guess 0.26.
+The peaks run from 0.37 for byte 1 to 0.88 for byte 14. Cut at 44 µs, right after the lookups, the
+same captures gave no key: bytes 3, 7, 11 and 15 were still wrong. Byte 1 leaks least: with all
+1,000 captures, its right guess reaches 0.37, and the best wrong guess 0.28.
 
 ![How many captures it takes](docs/img/cpa_6_how_many.png)
 
@@ -2638,179 +2847,389 @@ figure is the average, over the 20 orders, of how many key bytes were right: it 
 every order has the whole key. Most bytes come out quickly: with 100 captures, about 15 of the 16
 were right with the LED off.
 
-For the whole key, cpa.py needed a median of 250 captures with the LED off, from 100 to 550
-depending on the order. The second set needed 300, from 150 to 850, and the set with the LED
-blinking 250, from 150 to 450. So these medians cannot say whether the LED slows the attack: the two
-sets with the LED off differ from each other as much as from the set with the LED blinking. In both
-bench runs through the pickup, byte 1, the second byte (they are counted from 0), was the last to
-come out: at 200 captures with the LED off, and at 650 with the LED blinking. The 20 orders shuffle
-the same 1,000 captures, so they share that set's noise: a new run brings new noise and can need
-more, as the bench run with the LED blinking did, 650 against the 450 of the worst order.
+For the whole key, cpa.py needed a median of 150 captures with the LED off, from 100 to 300
+depending on the order. The second set needed 200, from 100 to 250, and the set with the LED
+blinking 325, from 150 to 600. In the bench run with the LED blinking, byte 1, the second byte (they
+are counted from 0), was the last to come out, at 250 captures; in the run with the LED off, the six
+bytes still wrong at 50 captures were all right at 100. The 20 orders shuffle the same
+1,000 captures, so they share that set's noise: a new run brings new noise, and can need more
+captures than any of them.
 
 The LED's noise is mostly slow, and the filter takes most of it away (see "The filter"). With the
-LED blinking, a typical capture, the median one, was 38.5 mV rms away from the average before the
-filter and 27.6 mV after it, against 22.4 mV and 21.1 mV with the LED off. The dashed lines are the
+LED blinking, a typical capture, the median one, was 42.9 mV rms away from the average before the
+filter and 31.5 mV after it, against 29.0 mV and 27.4 mV with the LED off. The dashed lines are the
 first set with the LED off and the set with the LED blinking, as they came, with `--raw`, which
-leaves out both the alignment and the filter. With the LED blinking, the median went up to 350
-captures, from 200 to 950, and at 100 captures only about 9 bytes were right instead of 14. With the
-LED off, the alignment and the filter helped less: the first set needed a median of 250 against 300
-with `--raw`, and the second 300 against 300. So they help most when the LED blinks. At 250 MSa/s a
-sample is 4 ns. To line up, the captures moved by up to 6.3 ns in the first set with the LED off,
-4.9 ns in the second and 6.6 ns with the LED blinking. The trigger edge falling between two samples
-explains a shift of up to one sample, 4 ns (see "Lining up the captures"); we have not measured
-where the rest comes from.
+leaves out both the alignment and the filter. With the LED blinking, the median went to
+500 captures, from 250 to 950, and at 100 captures about 9 bytes were right instead of 14. With the
+LED off, the first set needed a median of 150 against 300 with `--raw`, and the second 200 against
+350. At 250 MSa/s a sample is 4 ns. To line up, the captures moved by up to 7.7 ns in the first set
+with the LED off, 7.3 ns in the second and 9.2 ns with the LED blinking. The trigger edge falling
+between two samples explains a shift of up to one sample, 4 ns (see "Lining up the captures"); we
+have not measured where the rest comes from.
 
 ![The place of the right guess](docs/img/cpa_7_pge.png)
 
 The figure follows the 16 key bytes in the first set with the LED off and in the set with the LED
-blinking, with the captures in the order they were taken. We worked the places out every 10
-captures up to 100, every 25 up to 200 and every 50 up to 1,000. With 10 captures the right guesses
-are anywhere in the list: their places average 78 with the LED off, already below the 127.5 that
-random guesses would average (halfway between places 0 and 255), and 130 with the LED blinking.
-With few captures a place jumps around by chance, then the places fall. Byte 1 is the slowest in
-both sets. With the LED off it is at 0 from 175 captures on. With the LED blinking it reaches 0 at
-175, slips back to place 3 at 250, barely visible in the figure, and is at 0 again from 300 on.
+blinking, with the captures in the order they were taken. We worked the places out every 10 captures
+up to 100, every 25 up to 200 and every 50 up to 1,000. With 10 captures the right guesses are
+anywhere in the list: their places average 138.5 with the LED off and 125.7 with the LED blinking,
+against the 127.5 that random guesses would average (halfway between places 0 and 255). With few
+captures a place jumps around by chance, then the places fall. Byte 1 is the slowest in both sets.
+With the LED off it is at 0 from 300 captures on. With the LED blinking it reaches 0 at 450, slips
+back to place 1 at 500, too little to see in the figure, and is at 0 again from 550 on.
 
 ### The setups side by side
 
-The LED off, the same firmware and the same oscilloscope. The signal and noise rows are from 2.6 µs
-to 8 µs, after spa.py's filter and alignment.
+On our fourth board ("Experiments with the probe") we measured one chip eight ways, with the LED of
+"Noise on purpose: the LED" off and blinking at 100 kHz. Before these runs our multimeter read
+3.29 V at T.+3.3V, where the supply comes in, and 3.15 V at JP2's pin 1, after R5: 0.14 V across R5,
+close to the 0.13 V that the kit's 51 Ω takes at the chip's 2.5 mA to 2.6 mA. R1's receptacles held
+the plug-in 10 Ω shunt ("Plug-in shunts") or our pickup with its own 10 Ω ("Our pickup"), so all
+eight ran on a 10 Ω shunt. JP2 had no jumper: X1 got T.VCC's changes through the 100 nF C0G
+capacitor under JP2. The chip ran the firmware of the lessons at 8 MHz and 3.3 V, with the trigger
+probe as in the lessons. The eight ways, and the options each took:
 
-| | Transformer and amplifier, third board | 10X probe, first board, earlier day | 10X probe, second board |
+| | What measures the chip | Channel 1 | Options of spa.py and cpa.py |
 |---|---|---|---|
-| R1, the shunt | 10 Ω | 51 Ω | 51 Ω |
-| R5 | 51 Ω | 51 Ω | 51 Ω |
-| Supply capacitors | C2 to C7 left out | the kit's | C2 to C7 left out |
-| Signal, lowest to highest | 1,120 mV at the oscilloscope | 104 mV at the probe tip | 87 mV at the probe tip |
-| Noise in one capture, rms | 13.9 mV at the oscilloscope | 8.8 mV at the probe tip | 3.7 mV at the probe tip |
-| Signal over noise | about 80 | about 12 | about 24 |
-| SPA | M = 1: 259 captures in 37 s | M rose from 1 to 16: 4,699 captures in 666 s | M = 1: 259 captures in 38 s |
-| CPA | 200 traces in 33 s | 3,000 traces in 563 s | 800 traces in 133 s |
+| 10X probe, long clip | The probe of the lessons, its hook on JP2's pin 2, which joins T.VCC, and its long ground clip on the GND test point next to the RST button | 1 MΩ | `--probe` |
+| 10X probe, spring | The same probe on JP2's pin 2, its ground spring on a GND pin of JP2 | 1 MΩ | `--probe` |
+| Coax cable from X1 | A coax cable from X1, with no amplifier | 1 MΩ, no terminator | `--coax`, with `--volts-per-div 0.05` while the LED blinked |
+| CW502 on X1 | NewAE's CW502 amplifier on X1 ("NewAE's CW502 amplifier", below) | Through the 50 Ω terminator | none |
+| Pickup alone | Our pickup with no amplifier ("The pickup with no amplifier") | Through the 50 Ω terminator | `--volts-per-div 0.02` |
+| Pickup and 32 dB module | Our pickup and its amplifier ("What the pickup needs") | Through the 50 Ω terminator | none |
+| Pickup and CW502 | Our pickup and the CW502 | Through the 50 Ω terminator | `--volts-per-div 0.05` |
+| CW501 | NewAE's CW501 on JP2's pins 1 and 2 ("A differential probe: NewAE's CW501") | 1 MΩ, no terminator | none |
 
-On our third board, R1's place holds the plug-in pickup, whose own 10 Ω shunt is the 10 Ω of the R1
-row ("Our pickup").
+The first four measure T.VCC against GND, as the probe of the lessons does, and the CW502 on X1 is
+the capacitor alone of "The transformer", with an amplifier after it. The last four measure the
+voltage across the shunt. We set up the eight in this order: the 10X probe with its long clip and
+with its spring, the CW501, the CW502 on X1, the coax cable, then the pickup with its module,
+with the CW502 and alone. Then we set them up again in the reverse order, so that a change that
+builds up slowly on the bench would fall on all of them alike. The two passes took 33.5 hours. At
+each setup, with the LED off and with it blinking, we took 64 captures of the wrong password "0",
+ran spa.py once without `--low-pass` and three times with it, and ran cpa.py twice with
+`--traces 1000 --every 1000`, so that it took 1,000 captures and then attacked once. With the
+long clip, spa.py without `--low-pass` ran in the first pass only.
 
-All three columns ran without `--low-pass`. The first board's is the earlier day of "What the probe
-sees". On the day of the lessons the same board's signal was about 25 times its noise ("What the
-probe sees"); spa.py took 555 and 407 captures without `--low-pass` and 259 with it, and cpa.py
-found the key from 300 traces with it ("Run the SPA yourself", "Run the CPA yourself").
+The signal over noise is the one of "What the probe sees", one number for each pass: the average of
+the 64 captures from its lowest to its highest point, 2.6 µs to 8 µs after the trigger, over the rms
+distance of a typical capture from that average, after spa.py's filter, with the captures lined up
+with their average. For this password spa.py takes at least 271 captures, M = 1 at every position
+("Run the SPA yourself"), and each run of 271 took 40 s to 42 s. Since 271 does not show how much a
+run had to spare, for those runs the tables give the first sigma of each position line, the
+leader's, from the lowest to the highest in the runs of the cell. For the CPA we counted how many of
+each run's 1,000 captures cpa.py would have needed with its default of an attack every 50 captures,
+as "How many captures" does: the median over 20 random orders of the captures, one median a run, and
+no key where half the orders or more never found it. The last column counts the same after the
+low-pass filter of `--low-pass`, put on the captures afterwards. In the long clip's cells, what
+comes before "then" is its first pass, and what follows it the second.
 
-On our third board, with a 10X probe in place of the pickup, `--low-pass` made the runs much
-shorter. That board, with C2 to C7 left out, ran at 8 MHz and 3.3 V, with no LED. We took its pickup
-out, plugged a 10 Ω shunt into R1's receptacles ("Plug-in shunts"), and put the 10X probe on T.VCC,
-with its long ground clip on the GND test point next to the RST button. We ran spa.py four times,
-without the option, with it twice, then without it again, so that a change that builds up slowly on
-the bench would affect the runs with and without it alike:
+| LED off | Signal over noise | spa.py, captures | spa.py `--low-pass`, captures | cpa.py, captures for the key | Low-pass afterwards |
+|---|---|---|---|---|---|
+| 10X probe, long clip | 18 and 8 | 2,271, first pass only | 807 to 1,041, then 2,431 to 5,078 | 400 and 400, then no key | 250 and 300, then 350 and 600 |
+| 10X probe, spring | 31 and 30 | 579 and 581 | 271 to 811 | 200 to 225 | 200 to 225 |
+| Coax cable from X1 | 54 and 53 | 271 each, 9.0 to 13.5 sigma | 271 each, 25.4 to 51.6 sigma | 100 to 150 | 150 each |
+| CW502 on X1 | 72 and 71 | 271 each, 33.6 to 59.2 sigma | 271 each, 23.8 to 48.5 sigma | 100 to 150 | 150 to 175 |
+| Pickup alone | 71 and 72 | 271 each, 34.5 to 47.2 sigma | 271 each, 23.1 to 56.3 sigma | 150 to 200 | 150 to 225 |
+| Pickup and 32 dB module | 72 and 66 | 271 each, 18.4 to 55.1 sigma | 271 each, 21.5 to 44.1 sigma | 150 to 250 | 200 to 250 |
+| Pickup and CW502 | 65 and 58 | 271 each, 13.9 to 39.1 sigma | 271 each, 23.8 to 40.8 sigma | 150 to 200 | 150 to 250 |
+| CW501 | 70 and 69 | 271 each, 30.5 to 58.5 sigma | 271 each, 22.7 to 40.3 sigma | 100 to 150 | 150 each |
 
-| Run | `--low-pass` | Captures | Time | M up to |
-|---|---|---|---|---|
-| 1 | no | 17,131 | 40 minutes | 64 |
-| 2 | yes | 1,406 | 3.3 minutes | 8 |
-| 3 | yes | 740 | 1.8 minutes | 4 |
-| 4 | no | 8,843 | 21 minutes | 32 |
+| LED at 100 kHz | Signal over noise | spa.py, captures | spa.py `--low-pass`, captures | cpa.py, captures for the key | Low-pass afterwards |
+|---|---|---|---|---|---|
+| 10X probe, long clip | 15 and 8 | 2,427, first pass only | 961 to 1,382, then 3,743 to 4,445 | 625 and 675, then no key | 475 and 600, then 450 and no key |
+| 10X probe, spring | 23 and 21 | 501 and 1,195 | 1,043 to 1,197 | 300 to 350 | 350 to 400 |
+| Coax cable from X1 | 28 and 28 | 501 and 579 | 503 to 579 | 200 each | 300 to 325 |
+| CW502 on X1 | 13 and 13 | no password in 20 minutes, twice | 1,959 to 4,283 | 775 and 800, no key in the other two | 675 and 875, no key in the other two |
+| Pickup alone | 61 and 62 | 271 each, 18.1 to 26.5 sigma | 271 each, 15.7 to 29.4 sigma | 150 each | 150 each |
+| Pickup and 32 dB module | 57 and 50 | 271 each, 12.7 to 23.0 sigma | 271 each, 14.0 to 29.4 sigma | 150 to 250 | 150 to 300 |
+| Pickup and CW502 | 51 and 49 | 271 each, 12.7 to 20.0 sigma | 271 each, 12.6 to 27.6 sigma | 200 to 225 | 250 each |
+| CW501 | 48 and 51 | 271 each, 14.6 to 20.8 sigma | 271 each, 15.7 to 29.9 sigma | 150 each | 150 to 175 |
 
-Set up the same way, we ran cpa.py four times with `--traces 3000 --every 3000`, so that each run
-took all 3,000 traces before its one attack. Over 20 random orders of each run's traces, the key
-needed these medians:
+With the LED off, every way but the 10X probe found the password in 271 captures in every run, with
+and without `--low-pass`, at a signal over noise of 53 to 72. The 10X probe needed more: with its
+long clip 2,271 captures without `--low-pass` and 807 to 5,078 with it, and with its spring 579 and
+581 without it and 271 to 811 with it. At JP2's pin 2 the probe saw about as much signal as the
+coax cable at X1, 64 mV to 80 mV peak to peak against 69 mV and 71 mV, with more noise in each
+capture, 2.1 mV to 8.8 mV rms against 1.3 mV. It divides the chip's signal by 10 before the
+oscilloscope adds its own noise, and its long clip picks up radio ("What the probe sees", "Less
+noise: a ground spring or a coax cable"). Through the coax cable, spa.py's sigmas were 9.0 to 13.5
+without `--low-pass` and 25.4 to 51.6 with it.
 
-| Run | `--low-pass` | Traces | Put through the low-pass filter afterwards |
-|---|---|---|---|
-| 1 | no | 2,250 | 550 |
-| 2 | yes | 550 | |
-| 3 | yes | 350 | |
-| 4 | no | 1,325 | 375 |
+With the LED blinking, the four across the shunt still found the password in 271 captures in every
+run, at a signal over noise of 48 to 62. The four against GND, at 8 to 28, slowed down: the coax
+cable needed M = 2, 501 to 579 captures; the 10X probe 501 to 4,445; and the CW502 on X1 1,959 to
+4,283 with `--low-pass`. Without it, each of the CW502's two runs on X1 had found five of the seven
+characters, at M = 32, when our limit of 20 minutes stopped it. The LED moves the whole supply
+("What the LED does"). A way against GND sees that movement itself, and one across the shunt only
+the current that the movement drives through the shunt ("The LED's mountains through the CW501").
+Behind the pickup, the same CW502 stayed at 271 captures. On X1 we think the LED's wave also took
+the CW502 to its limit. With the LED blinking, the signal through it came out 31 % smaller than with
+the LED off, against 4 % to 11 % for the other ways. The chip's peaks through it were about a third
+smaller at the top and the bottom of the LED's wave than in its middle, while through the other ways
+they kept their size. The coax cable ran at 0.05 V a division with the LED blinking, since at
+`--coax`'s 0.02 V a division the LED's wave went past the edges of channel 1's window, and that
+scale adds more of the oscilloscope's own noise ("A bigger shunt: more signal, and more noise").
+
+With all 1,000 captures, cpa.py found the key in 58 of its 64 runs: not in the four runs of the
+long clip's second pass, and not in two of the four runs of the CW502 on X1 with the LED blinking.
+Each run took 159 s to 164 s. Counted every 50, as medians of 20 orders, the ways across the shunt,
+the coax cable and the CW502 on X1 needed 100 to 250 captures with the LED off, the spring 200 to
+225 and the long clip 400 and 400 in its first pass. With the LED blinking, the ways across the
+shunt needed 150 to 250, the coax cable 200, the spring 300 to 350, the long clip 625 and 675 in its
+first pass, and the CW502 on X1 775 and 800 in its two runs with a key. The low-pass filter
+afterwards cut the long clip's first pass by 75 to 150 captures and gave its second pass the key in
+three of its four runs, with 350 to 600. In the 54 runs of the other ways that found the key, it
+made cpa.py need more captures in 29, fewer in 2 and as many in 23, from 125 fewer to 125 more.
+
+Behind the pickup, an amplifier made the signal bigger and the noise about as much. With the LED
+off, the 32 dB module made the signal 21 to 22 times bigger and the noise 22 to 23 times, and the
+CW502 the signal 5.2 to 5.3 times and the noise 5.7 to 6.5 times, so the signal over noise stayed
+at 58 to 72 with or without an amplifier. With the LED off and without `--low-pass`, the lowest
+position of the pickup alone stood at 34.5 sigma, against 18.4 with the module and 13.9 with the
+CW502; with `--low-pass` the three gave 21.5 to 56.3 sigma.
+
+Each setup went on the board only twice, too few to rank setups that came out close, and the two
+passes show how far the runs moved. They moved most with the long clip: with the same probe, clip
+and pin, the second pass took 2,431 to 5,078 captures with `--low-pass` where the first took 807 to
+1,041, its captures, as they came, carried twice the first pass's FM band, 9.3 mV against 4.5 mV
+rms, and none of its four cpa.py runs found the key with 1,000 captures. `--low-pass` takes almost
+all of the FM band out of what spa.py scores ("The filter"), and we have not found what still slowed
+spa.py. With the LED off and without `--low-pass`, the sigmas through both amplifiers came out lower
+in the second pass too, the module's 18.4 to 33.3 against 34.4 to 55.1 and the CW502's 13.9 to 18.4
+against 17.7 to 39.1, while the pickup alone's, its two passes back to back, stayed at 34.5 to 47.2;
+with `--low-pass` the two passes came out alike.
+
+After the second pass, the same morning, the same board and chip ran the coax cable from X1 with
+10 Ω, 22 Ω and 51 Ω shunts, and our pickup three ways, alone, with the 10 dB attenuator before its
+module and with the module alone, all with the LED taken out: "A bigger shunt: more signal, and more
+noise" and "The pickup with no amplifier" have those runs.
+
+### NewAE's CW502 amplifier
+
+NewAE's CW502 is a small amplifier board, an LNA with two SMA connectors, one in and one out, made
+to connect a probe such as their H-field probe to a ChipWhisperer, an oscilloscope or a spectrum
+analyzer [36]. Its input is AC coupled, and NewAE's page says that it can also amplify the signal
+of a shunt for an oscilloscope [36]. It takes 3.0 V to 3.6 V, which the CW503 supply of "The
+CW501 and its supply" gives, or a lab supply [36]. Its amplifier is NXP's BGA2801, with about
+20 dB of gain, ten times in voltage, and its schematic puts a 100 nF capacitor in series with its
+input and another with its output [36]. NewAE's plot of its gain starts at 17.4 dB at 0.1 MHz and
+reaches 21.2 dB at 40 MHz [36]. Behind our pickup, into the 50 Ω terminator, we swept tones on our
+fourth board as in "A tone on the supply, from 0.1 MHz to 30 MHz", with the CW502 in place of the
+32 dB module. Its gain was 16.6 dB at 0.1 MHz and 17.3 dB to 17.9 dB, 7.3 to 7.8 times, from
+5 MHz to 10 MHz, where the module gave 31 to 32 times.
+
+Two limits of the BGA2801 matter here. Its input takes at most +10 dBm (dBm is a power in decibels
+relative to 1 mW: +10 dBm is 10 mW), about 1 V peak for a sine into 50 Ω [37]. Its gain falls by
+1 dB once the input reaches about -20 dBm, about 63 mV peak to peak, at the frequencies its data
+sheet gives, 250 MHz and above [37]. Our pickup alone put 63 mV to 73 mV peak to peak into the 50 Ω
+terminator, by the first `auto offset` lines of its runs in "The setups side by side", its larger
+peaks 3.0 to 3.4 times the others. Through the pickup and the CW502 those lines went up to about
++0.20 V, and the larger peaks stood only 1.9 to 2.1 times the others, so we think the CW502
+flattened their tops, as the 32 dB module did ("The amplifier and the 50 Ω load"). On the chip's
+signal, from its lowest to its highest point, both came out below their gains on the tones: 5.2 to
+5.3 times the pickup alone's through the CW502, and 21 to 22 times through the module ("The setups
+side by side"). Behind the pickup, the attacks through the CW502 still found the password and the
+key in every run.
+
+Behind the pickup no steady voltage reaches the CW502, and at power-on the transformer let through
+at most 72 mV into 50 Ω on our third board ("What the transformer keeps away from the amplifier").
+With the CW503 unplugged, screw the CW502 onto the transformer's SMA, through an SMA male to male
+adapter if both are female ("What the pickup needs"), and its output onto channel 1 by the coax
+cable, through the 50 Ω terminator. Join the CW502 to one of the CW503's 6-pin sockets with a
+six-wire flat cable ("The CW501 and its supply"), then plug in the CW503. Unplug the CW503 before
+you take a cable off. If the CW501 sits on JP2 too, take it off first: it needs the CW503 on before
+the board ("The CW501 and its supply").
+
+On X1 the CW502 gets every jump of T.VCC through the 100 nF under JP2 of our fourth board
+("Experiments with the probe"), the power-on's too. Through a 100 nF capacitor alone, a power-on of
+our third board put up to 820 mV into 50 Ω ("What the transformer keeps away from the amplifier"),
+close to the limit above. With nothing on X1 the capacitor under JP2 does not charge, so X1 follows
+T.VCC up to about 3.1 V, and the CW502's input would take that jump when it goes on (our reckoning,
+not measured). So, with the board running:
+
+1. Put a 10 kΩ resistor across JP2's pins 4 and 6, X1's side of the capacitor and GND, for 5 s.
+   Through it the capacitor under JP2 charges to T.VCC's voltage within a few milliseconds, and
+   X1 comes down to 0 V. Take the resistor off. By our reckoning it lowers T.VCC by about 0.02 V
+   meanwhile, where a 50 Ω load would pull T.VCC under 2.5 V for some microseconds.
+2. With the CW503 unplugged, screw the CW502 onto X1, through an SMA male to male adapter if both
+   are female ("What the pickup needs"), and its output onto channel 1 by the coax cable, through
+   the 50 Ω terminator. Join the CW502 to the CW503 with the six-wire flat cable.
+3. Plug in the CW503.
+
+To stop, unplug the CW503, take the CW502 off X1, and only then switch the board off: the board
+must not power up or down with the CW502 on X1. Put no jumper on JP2's pins 2 and 4 for it, since
+the jumper puts T.VCC's 3.1 V itself on X1. Keep the 32 dB module off X1, as "Our pickup" says:
+its seller gives no limit for its input.
+
+### What to buy first
+
+Start with the 10X probe of "You need" on the kit's 51 Ω shunt: the lessons need nothing more.
+After it, the pickup with no amplifier: a T1-1T-X65+, a 100 nF C0G capacitor, a 10 Ω resistor for
+R1, an SMA connector, a coax cable from SMA male to BNC male and a 50 Ω feed-through terminator
+("What the pickup needs", "The pickup with no amplifier"). On our fourth board, where every way had
+a 10 Ω shunt, it did about as well as the best ways with the LED off, and with the LED blinking it
+kept spa.py at 271 captures, where every way against GND needed 501 or more. That board has only C1
+on its supply after R5. On our first board, built as the kit ships, the LED barely changed the
+probe's captures ("Noise on purpose: the LED"), and none of our tables compares the ways on such a
+board. Way by way, from the tables above:
+
+- With the LED off, the 10X probe with its long clip was the slowest way on 10 Ω. On the same
+  board, ten runs each of the lessons' `spa.py --probe --low-pass` with the long clip took 271 to
+  1,201 captures with 10 Ω and 271 to 579 with 51 Ω, the LED off. With it blinking, they took 846
+  to 1,386 with 10 Ω and 271 to 579 with 51 Ω, five of the ten at 271 ("Setup problems we met"):
+  keep the kit's 51 Ω for the probe.
+- With the LED off, spa.py with `--low-pass` took 271 to 811 captures through the ground spring,
+  against 807 to 5,078 through the long clip, and cpa.py 200 to 225, against 400 and 400 in the long
+  clip's first pass and no key in its second. With the LED blinking, spa.py with `--low-pass` still
+  took 1,043 to 1,197 captures through the spring.
+- With the LED off, the coax cable gave 271 captures in every spa.py run of the tables and the key
+  with 100 to 150 captures. After the second pass, with the LED taken out, its two runs on 10 Ω
+  without `--low-pass` climbed to M = 2 and took 425 and 540 captures ("A bigger shunt: more signal,
+  and more noise"). With the LED blinking, spa.py went to M = 2, 501 to 579 captures, and cpa.py
+  needed 200. On a kit as NewAE ships it, the cable needs a jumper on JP2's pins 2 and 4 ("Less
+  noise: a ground spring or a coax cable").
+- The pickup alone gave 271 captures in every spa.py run and the key with 150 to 200 captures, with
+  the LED off and blinking.
+- An amplifier behind the pickup, the 32 dB module or the CW502, made the traces bigger on the
+  screen and their noise with them, and no attack faster.
+- The CW501, on the plug-in 10 Ω shunt, took about as many captures as the pickup alone: 271 in
+  every spa.py run, and 100 to 150 for the key. It needs its CW503 supply and its power order ("The
+  CW501 and its supply").
+- The CW502 on X1 did as well as the best ways with the LED off. With the LED blinking it took 1,959
+  to 4,283 captures in spa.py with `--low-pass`, and its captures gave the key in two of four runs.
+  We put it on X1 only through the 100 nF under JP2 of our fourth board. On a kit as NewAE ships
+  it, X1 gets T.VCC only through the jumper on JP2's pins 2 and 4, and "NewAE's CW502 amplifier"
+  says to put no jumper there for it. It needs 3.0 V to 3.6 V, from the CW503 or from a lab supply.
 
 ## At 16 MHz and 5 V, as on an Arduino UNO
 
-An Arduino UNO runs the same chip, the ATmega328P, from 5 V at 16 MHz. To see what that changes, we
-gave our third board a 16 MHz crystal and 5 V, and ran both attacks with the 16 MHz builds. Then we
-put its 8 MHz crystal and 3.3 V back and ran them again, on the same board, the same night. We
-measured through the coax cable from X1 with shunts of 10, 22 and 51 Ω, through a 10X probe, and
-through the pickup with and without the amplifier. The LED of "Noise on purpose: the LED" was off in
-every run here, and we did not try it at 5 V. The red LED lit in the photos is the board's power
-LED. To fit a shunt to an UNO clone, see "An Arduino UNO clone with the ATmega328P in TQFP-32" in
-"To do: real targets".
+An Arduino UNO R3 runs the same chip, the ATmega328P, from 5 V at 16 MHz; the UNO R4 has another
+chip. To see what that changes, we ran both attacks on our fourth board at 8 MHz and 3.3 V, then
+gave it a 16 MHz crystal and 5 V and ran them again with the 16 MHz builds. We measured through the
+pickup with and without the amplifier, through the coax cable from X1 with shunts of 10, 22 and
+51 Ω, and at 16 MHz through a 10X probe with the 22 Ω and the 10 Ω shunts. On that board the
+100 nF capacitor under JP2 ("Experiments with the probe") replaces the jumper of "Less noise: a
+ground spring or a coax cable", so the cable gets T.VCC's changes but none of its steady voltage.
+Each setup ran spa.py four times and cpa.py four times: without `--low-pass`, with it twice, then
+without it again. Each cpa.py run took 1,000 captures and ran its attack once, at the end
+(`--traces 1000 --every 1000`). The LED of "Noise on purpose: the LED" was off in every run here,
+and we did not try it at 5 V. The red LED lit in the photos is the board's power LED. We have not
+run spa.py and cpa.py on an Arduino UNO; "An Arduino UNO clone with the ATmega328P in TQFP-32", in
+"To do: real targets", says how to fit a shunt to an UNO clone.
 
 ### What changes
 
 - The crystal: a 16 MHz crystal at Q1 in place of the 8 MHz one. Desolder the old one, or fit pin
-  receptacles at Q1, as on our second board ("Noise on purpose: the LED"), so that a crystal plugs
-  in and out. The fuses of "A new chip" suit both: lfuse 0xFF runs the chip from a crystal of 8 MHz
-  to 16 MHz, and the 22 pF at C8 and C9 stay, since 12 pF to 22 pF suit both [8].
+  receptacles at Q1, as on our second and fourth boards (a photo in "Noise on purpose: the LED"
+  shows the second's), so that a crystal plugs in and out. The fuses of "A new chip" suit both:
+  lfuse 0xFF runs the chip from a crystal of 8 MHz to 16 MHz, and the 22 pF at C8 and C9 stay, since
+  12 pF to 22 pF suit both [8].
 - The supply: 5 V. At 16 MHz the chip needs 3.8 V or more ("The shunt's size"), and 3.3 V is already
-  below that. First fit the 10 Ω or the 22 Ω shunt ("Plug-in shunts"): at 5 V the kit's 51 Ω takes
-  too much, as the paragraph after this list says. Then, with the adapter unplugged, move the jumper
-  inside its case from 3V3 to the pair next to it marked 5V ("The serial adapter"), and move it back
-  the same way before you go back to 8 MHz. The adapter then feeds the board 5 V through JP4 pin 2,
-  which the board prints 3V3, and its TX and DTR pins swing to 5 V too.
+  below that. First fit a 4.7 Ω shunt ("Plug-in shunts"): at 5 V the kit's 51 Ω, our 22 Ω and even
+  our 10 Ω take too much, as the paragraph after this list says. Then, with the adapter unplugged,
+  move the jumper inside its case from 3V3 to the pair next to it marked 5V0 ("The serial adapter"),
+  and move it back the same way before you go back to 8 MHz. The adapter then feeds the board 5 V
+  through JP4 pin 2, marked 3V3 on the board, and its TX and DTR pins swing to 5 V too.
 - The firmware: `password_16mhz.hex` and `aes_16mhz.hex`. Each build talks at 38400 baud only on the
   crystal it was made for.
 - The bootloader: optiboot is built for 16 MHz and 115200 baud [19], so at 16 MHz avrdude reaches it
   at 115200, as on an Arduino UNO ("Load the firmware" has the line). With no bootloader, use the
   USBasp command of "Load the firmware" with `password_16mhz.hex`: its lfuse suits both crystals.
 
-No pin of the chip but RESET may see more than its supply plus 0.5 V, RESET takes up to 13 V, and
-AVCC must stay within 0.3 V of VCC [8]. So DTR's 5 V on RESET does no harm. But at 5 V the adapter's
-TX pin, which feeds the chip's RX, can reach the 5 V of its supply pin, while the chip's VCC gets
-less: R5, 51 Ω as in the kit, and the shunt both take their part. And AVCC, fed from R1's other end
-("The board"), sits above VCC by what the shunt takes. At 5 V, use the 10 Ω or the 22 Ω shunt: with
-51 Ω the shunt takes about 0.3 V, the data sheet's limit for AVCC (the readings below). A wire in
-R5's place, as for the LED ("Noise on purpose: the LED"), gives VCC more too.
+No pin of the chip but RESET may see more than its supply plus 0.5 V, and RESET takes up to 13 V:
+these are absolute maximum ratings, and past them, the data sheet warns, the chip may be damaged for
+good [8]. AVCC must also stay within 0.3 V of VCC [8]. So DTR's 5 V on RESET does no harm. But at
+5 V the adapter's TX pin, which feeds the chip's RX, sits at the 5 V of its supply pin, while the
+chip's VCC gets less: R5, 51 Ω as in the kit, and the shunt both take their part. And AVCC, fed from
+R1's supply end ("The board"), sits above VCC by what the shunt takes. So at 5 V use a 4.7 Ω shunt.
+On our fourth board, where our readings fit 51 Ω at R5, the 10 Ω shunt left T.VCC 0.52 V below JP4
+pin 2, a little past the 0.5 V rule: 0.08 V across the shunt, and 0.44 V across R5 and the contacts.
+By our reckoning a 4.7 Ω shunt would leave T.VCC about 0.48 V below JP4 pin 2 on average, just
+inside the rule, and by the model of "A bigger shunt: more signal, and more noise" it would give
+about three quarters of the 10 Ω's signal; we have not tried it. That margin is our chip's: R5 and
+the contacts alone take 0.44 V, so a chip that draws about 5 % more current than ours goes past the
+rule even with the 4.7 Ω, and the data sheet's plots of the supply current give a typical chip about
+7 % more than ours at 16 MHz [8]. Each jump of the chip's current would still take T.VCC past the
+rule for a moment: with the 10 Ω at 16 MHz, T.VCC dipped more than 0.1 V below its average in our
+captures. All our runs at 5 V went past the rule, those with the 10 Ω a little and those with the
+pickup and with the 22 Ω and 51 Ω shunts further (the readings below). We ran them that way to
+compare the setups, knowing that we risked the chip.
 
 ### Check the supply and the clock
 
 Measure the supply with a multimeter set to DC volts: the oscilloscope's DC reading of the same
-point moved by tenths of a volt between our runs, too much for these margins. With the adapter at 5
-V and the firmware running, put the black lead on GND and the red one on JP4 pin 2, or on the
-T.+3.3V test point, which is the same point, then on T.VCC, then with both leads across the shunt,
-on JP2's pins 1 and 2. T.VCC must read 3.8 V or more and no more than 0.5 V below JP4 pin 2, and the
-shunt under 0.3 V. If a reading fails, use a smaller shunt or put a wire in R5's place. The chip's
-reset at low voltage acts only below 2.5 V to 2.9 V ("The shunt's size"), so it does not stop a chip
-that gets less than 3.8 V.
+point moved by tenths of a volt between our runs, too much for these margins. With the adapter at
+5 V and the firmware running, put the black lead on GND and the red one on JP4 pin 2, or on the
+T.+3.3V test point, which is the same point, then on T.VCC. Then put both leads across the shunt, on
+JP2's pins 1 and 2. T.VCC must read 3.8 V or more and no more than 0.5 V below JP4 pin 2, and the
+shunt under 0.3 V. If one of them is off, use a smaller shunt. Below 4.7 Ω that raises T.VCC by
+0.04 V at most on ours: R5 and the contacts still take 0.44 V ("What changes"). The chip's reset at
+low voltage acts only below 2.5 V to 2.9 V ("The shunt's size"), so it does not stop a chip that
+gets less than 3.8 V. The multimeter shows the average: each jump of the chip's current pulls T.VCC
+lower for a moment, so keep it a little above 3.8 V. By our reckoning those moments would also take
+T.VCC more than 0.5 V below JP4 pin 2 with the 4.7 Ω ("What changes"), and the multimeter cannot
+show them.
 
-The serial adapter sits in a USB hub with a power supply of its own. With the hub's first supply,
-JP4 pin 2 read 4.38 V, and T.VCC 3.98 V with the 22 Ω shunt. Across that shunt the multimeter read
-113.8 mV, so the chip's VCC pin took 5.2 mA at 16 MHz. With another supply on the hub, JP4 pin 2
-read 5 V, and T.VCC 4.39 V with the 51 Ω shunt: 0.61 V below, so our runs with that shunt went a
-little past the rule above.
+Our serial adapter sits in a USB hub with a power supply of its own. With the 10 Ω shunt, JP4 pin 2
+read 5.2 V and T.VCC 4.68 V, 0.52 V below it (we read T.VCC on JP2 pin 2, the same point). The shunt
+read 81.9 mV, so the chip's VCC pin took 8.2 mA at 16 MHz. The 22 Ω shunt left T.VCC at 4.6 V, 0.6 V
+below JP4 pin 2, with 171.5 mV across it, and the pickup, whose own shunt is 10 Ω, at 4.43 V against
+5.02 V, 0.59 V below. The 51 Ω shunt went furthest: T.VCC 4.438 V, 0.764 V below JP4 pin 2's
+5.202 V, and 371.4 mV across the shunt, past AVCC's 0.3 V too. JP4 pin 4, where the adapter's TX
+comes in, then read 5.123 V, 79 mV below JP4 pin 2; with the 10 Ω shunt it had read 2 mV below.
+We think current was flowing out of the adapter's TX into the chip's RX pin, through the diode
+that protects that pin [8], and on to VCC: TX sat 0.685 V above T.VCC, against about 0.52 V with
+the 10 Ω shunt. Our chip still loaded its firmware, answered, and gave up the password and the
+key in every run with that shunt, but that is one chip, and the data sheet promises nothing
+there. JP4 pin 2 also moves with the hub's own supply ("Setup problems we met"), so read it
+before each run.
 
 A build answers at 38400 baud only on the crystal it was made for, so its answers show that build
-and crystal match. optiboot is one build for both clocks, so the speed avrdude needs shows the
-clock: 115200 at 16 MHz, 57600 at 8 MHz. In the SPA, each right character keeps the chip 10 ticks
-longer ("The password check"): 0.625 µs at 16 MHz against 1.25 µs at 8 MHz.
+and crystal match ("Check the chip" says how to see them). optiboot is one build for both clocks,
+so the speed avrdude needs shows the clock: 115200 at 16 MHz, 57600 at 8 MHz. In the SPA, each
+right character keeps the chip 10 ticks longer ("The password check"): 0.625 µs at 16 MHz against
+1.25 µs at 8 MHz.
 
 ![Each right character at 8 MHz and at 16 MHz](docs/img/fast_1_each_character.png)
 
-The coax cable from X1 of "Less noise: a ground spring or a coax cable", with the 10 Ω shunt, the
-same board and firmware source. Each line is one capture of a right prefix minus one capture of its
-reference. Mind the scale bars: 20 mV at 8 MHz, 50 mV at 16 MHz. The first mark sits at 2.75 µs at
-16 MHz, not at half of 3.5 µs, because the 16 MHz build holds its trigger pulse for 34 ticks,
-2.125 µs, close to the 2.25 µs of the 8 MHz build ("The password check").
+The coax cable from X1 with the 22 Ω shunt, without `--low-pass`, the same board and firmware
+source: at both clocks spa.py took every character at M = 1. Each line is one capture of a right
+prefix minus one capture of its reference. Mind the scale bars: 50 mV at 8 MHz, 100 mV at 16 MHz.
+The first mark sits at 2.75 µs at 16 MHz, not at half of 3.5 µs, because the 16 MHz build holds its
+trigger pulse for 34 ticks, 2.125 µs, close to the 2.25 µs of the 8 MHz build ("The trigger", "The
+password check").
 
 ### A bigger shunt: more signal, and more noise
 
-Through the coax cable from X1 (`--coax`), we swapped the shunt ("Plug-in shunts") and moved nothing
-else. At 16 MHz we added `--volts-per-div 0.05`: at `--coax`'s 0.02 V a division, channel 1 holds
-0.2 V, and the CPA's captures with the 51 Ω shunt spanned more than that over their 70 µs (the table
-looks only at 2.6 µs to 8 µs). That scale also adds more of the oscilloscope's own noise, 1.1 mV rms
-in each capture against 0.45 mV, so compare the noise column within each clock. The signal and noise
-columns are from 2.6 µs to 8 µs, after spa.py's filter and alignment. The last column is the median,
-over 20 random orders of the same 1,000 captures, of how many captures cpa.py needed for the whole
-key, counted as "How many captures" does:
+Through the coax cable from X1 (`--coax`), we swapped the shunt ("Plug-in shunts"); at 8 MHz we
+moved nothing else. At 16 MHz the 51 Ω runs came last, after the probe's runs below, through another
+cable of the same kind: the first had broken at a connector ("Setup problems we met"). For every
+16 MHz run through the cable we added `--volts-per-div 0.05`: at `--coax`'s 0.02 V a division,
+channel 1 holds 0.2 V, and over their 70 µs the CPA's captures spanned from 0.21 V with the 10 Ω
+shunt to 0.27 V with the 51 Ω one (the table looks only at 2.6 µs to 8 µs). That scale also adds
+more of the oscilloscope's own noise, 1.1 mV rms in each capture against 0.45 mV, so compare the
+noise column within each clock. At 8 MHz, at 0.02 V a division, cpa.py counted 17 to 169 clipped
+samples in each run with the 51 Ω shunt, and found the key each time. The signal and noise columns
+are from 64 captures of the attempt "0" with each shunt, from 2.6 µs to 8 µs, after spa.py's filter,
+with the captures lined up with their average. Each SPA cell gives the first sigma of each position
+line, the leader's, from the lowest to the highest in two runs, and every run found the password at
+M = 1 but the two at 8 MHz with the 10 Ω shunt and no `--low-pass`. Each CPA cell gives two runs'
+medians, over 20 random orders of each run's 1,000 captures, of how many captures cpa.py needed for
+the whole key, counted as "How many captures" does:
 
-| | Signal, lowest to highest | Noise in one capture, rms | SPA at M = 1, sigma | CPA, captures for the key |
-|---|---|---|---|---|
-| 8 MHz, 3.3 V, 10 Ω | 68 mV | 1.0 mV | 7.7 to 16.1 | 250 |
-| 8 MHz, 3.3 V, 22 Ω | 84 mV | 1.2 mV | 13.4 to 19.3 | 200 |
-| 8 MHz, 3.3 V, 51 Ω | 102 mV | 1.4 mV | 31.3 to 41.1 | 325 |
-| 16 MHz, 5 V, 10 Ω | 99 mV | 1.6 mV | 11.8 to 15.0 | 100 |
-| 16 MHz, 5 V, 22 Ω | 123 mV | 1.8 mV | 18.9 to 28.3 | 150 |
-| 16 MHz, 5 V, 51 Ω | 144 mV | 2.3 mV | 24.6 to 37.3 | 150 |
+| | Signal, lowest to highest | Noise in one capture, rms | SPA without `--low-pass`, sigma | SPA with it, sigma | CPA without `--low-pass`, captures | CPA with it, captures |
+|---|---|---|---|---|---|---|
+| 8 MHz, 3.3 V, 10 Ω | 73 mV | 1.5 mV | M = 2: 425 and 540 captures | 24.4 to 35.7 | 150 and 150 | 150 and 200 |
+| 8 MHz, 3.3 V, 22 Ω | 92 mV | 1.8 mV | 9.3 to 16.4 | 21.5 to 34.9 | 150 and 150 | 150 and 150 |
+| 8 MHz, 3.3 V, 51 Ω | 112 mV | 2.2 mV | 13.5 to 29.2 | 18.2 to 32.2 | 150 and 150 | 150 and 150 |
+| 16 MHz, 5 V, 10 Ω | 130 mV | 3.2 mV | 11.0 to 18.3 | 14.5 to 23.0 | 100 and 100 | 150 and 150 |
+| 16 MHz, 5 V, 22 Ω | 155 mV | 4.3 mV | 15.2 to 24.4 | 13.2 to 20.9 | 100 and 100 | 150 and 150 |
+| 16 MHz, 5 V, 51 Ω | 204 mV | 4.9 mV | 15.1 to 25.6 | 14.4 to 21.5 | 175 and 150 | 150 and 150 |
 
-At 16 MHz the CPA runs also had the 10X probe of the next part on T.VCC; we have not checked what
-it changed. At both clocks the 51 Ω shunt gave the SPA 1.8 to 4.0 times the sigma of the 10 Ω one,
-character by character, and did not help the CPA: with 51 Ω it needed 325 and 150 captures,
-against 250 and 100 with 10 Ω.
+With a shunt 2.2 and 5.1 times bigger, 22 Ω and 51 Ω against 10 Ω, the signal grew only 1.2 to 1.3
+times and 1.5 to 1.6 times, at both clocks. The noise in the table grew about as much, so its signal
+over noise stayed close within each clock: about 50 at 8 MHz, 36 to 42 at 16 MHz.
 
 The chip itself holds charge, like a capacitor between its VCC and GND pins: on a bare ATmega328P,
 out of its board, two multimeters read 1.5 nF and 1.77 nF between pins 7 and 8. It is the capacitor
@@ -2824,168 +3243,198 @@ faster than what spa.py's filter takes out.
 
 ![How much more signal the 51 Ω shunt gave than the 10 Ω one](docs/img/fast_2_shunt_size.png)
 
-The lines show that model: each shunt with a capacitor beside it, of the size that matches our
-captures best, 2.2 nF at 3.3 V and 2.3 nF at 5 V. That is more than the multimeters read on a bare
-chip, and we have not measured where the rest comes from: the cable and the oscilloscope's input
-hang on T.VCC too, and a running chip may hold more charge than one with no power. The points start
-with the band from 1 MHz to 2 MHz, where the fit starts.
+The line shows that model: each shunt with a capacitor beside it, of the size that matches our
+captures best, 2.2 nF at both clocks. That is more than the multimeters read on a bare chip, and we
+have not measured where the rest comes from: the cable and the oscilloscope's input hang on T.VCC
+too, through the 100 nF capacitor, and a running chip may act as a bigger capacitor than one with no
+power. The points start with the band from 1 MHz to 2 MHz, where the fit starts.
 
-The noise grew too. Below 20 MHz, band by band, the bigger shunt made the noise of one capture
-about as much bigger as the signal: from 1 MHz to 2 MHz at 8 MHz, the 51 Ω shunt made the signal
-about 3.8 times bigger, the figure's first point, and the noise 3.6 times. We think that noise
-comes through the shunt with the chip's current, as the signal does. Above 20 MHz the noise did
-not grow: there it is the oscilloscope's own and the radio's, about 0.9 mV in each capture at
-8 MHz, and spa.py's score on that part alone picked out no character. The table's noise column
-holds both parts, and at 10 Ω most of it is the part above 20 MHz, so its signal over noise stayed
-between 60 and 72 in every row. spa.py adds up the difference at every frequency the oscilloscope
-records, and the oscilloscope's 20 MHz limit only weakens what is above it, so a bigger signal
-stands higher above that fixed part of the noise: that is what the 51 Ω shunt bought. Cut off above 20 MHz in software,
-on the saved captures, the same captures gave the 10 Ω shunt 28 to 54 sigma at 8 MHz, and the 51 Ω
-shunt 26 to 38. `--low-pass` makes a cut like that, from about 10 MHz ("The filter"). Put through
-it, the same captures gave each character at least 27 sigma with the 10 Ω shunt and 24 with the
-51 Ω one at 8 MHz, and 32 and 21 at 16 MHz. So through the cable, with `--low-pass`, the 10 Ω shunt
-did at least as well as the 51 Ω one: there the bigger shunt helped spa.py only without it.
+Split by frequency, before the captures are lined up, only the noise below 20 MHz grew with the
+shunt. From 0.5 MHz to 20 MHz one capture carried 1.00, 1.49 and 2.01 mV rms at 8 MHz with the 10,
+22 and 51 Ω shunts, and 2.79, 4.05 and 4.77 mV at 16 MHz; above 20 MHz it carried 1.44 mV to 1.53 mV
+at 8 MHz, most of it in the FM band, and 2.12 mV to 2.42 mV at 16 MHz. We think the noise below
+20 MHz comes through the shunt with the chip's current, as the signal does; above it, at 8 MHz, it
+is the oscilloscope's own and the radio's, which a bigger shunt does not make bigger. spa.py adds up
+the difference over 8 µs, every frequency from 0.5 MHz up included, and the oscilloscope's 20 MHz
+limit only weakens what is above it, so a bigger signal stands higher above that fixed part of the
+noise. At 8 MHz without `--low-pass`, spa.py took every character at M = 1 with the 22 Ω and 51 Ω
+shunts, and with the 10 Ω one both runs climbed to M = 2: there its best candidates at M = 1 stood
+4.7 to 6.6 sigma above the others, close to the 5 that spa.py asks for ("A score for each
+candidate"). In "The setups side by side", on the same board, the cable with the 10 Ω shunt gave 9.0
+to 13.5 sigma at M = 1 in both of its runs without `--low-pass`. Those runs had the LED off in C3's
+receptacle and the Bus Pirate 6 plugged in; these had the LED out of its receptacle and the Bus
+Pirate 6 unplugged. We have not found what changed the sigmas. `--low-pass` takes most of that fixed
+part away, from about 10 MHz ("The filter"): with it every shunt gave M = 1 at 8 MHz, and the 10 Ω
+one did at least as well as the 51 Ω one, at 24.4 to 35.7 sigma against 18.2 to 32.2. At 16 MHz
+every run through the cable found the password at M = 1, with the option or without it.
 
-Below 20 MHz the CPA's right guesses had the same correlation with both shunts, band by band. Over
-the whole capture the 51 Ω shunt's was lower, 0.59 against 0.64 at 8 MHz and 0.71 against 0.74 at
-16 MHz. We think the bigger shunt makes the slow part, where the leak correlates least, a bigger
-share of each capture.
-
-For cpa.py, the same captures put through the low-pass filter of `--low-pass` afterwards needed as
-many traces or more at 8 MHz, and as many or fewer at 16 MHz, counted as the first table counts
-them:
-
-| | 10 Ω | 22 Ω | 51 Ω |
-|---|---|---|---|
-| 8 MHz, without the low-pass filter | 250 | 200 | 325 |
-| 8 MHz, with it, afterwards | 250 | 325 | 350 |
-| 16 MHz, without the low-pass filter | 100 | 150 | 150 |
-| 16 MHz, with it, afterwards | 100 | 100 | 150 |
-
-On another night, through the cable at 8 MHz with the 10 Ω shunt, spa.py took 259 captures in each
-of four runs, two with the option and two without, though its characters stood out more with it, at
-22.4 to 53.2 sigma against 9.6 to 16.3. cpa.py's two runs without the option needed medians of 200
-traces, and 250 once put through the low-pass filter afterwards.
+Every CPA run found the key at its 1,000 captures. The bigger shunt did not raise the right guesses'
+correlation: over the 16 bytes, the median of the right guess's largest |r| was 0.59 to 0.61 with
+the 51 Ω shunt against 0.63 to 0.64 with the 10 Ω one at 8 MHz, and 0.72 to 0.73 against 0.77 at
+16 MHz, in the runs without `--low-pass`. It did not lower the captures the CPA needed either: at
+8 MHz the median was 150 with every shunt, and at 16 MHz 100 with the 10 Ω and 22 Ω shunts against
+175 and 150 with the 51 Ω one. With `--low-pass` the medians were 150 to 200 at 8 MHz and 150 at
+16 MHz with every shunt, so at 16 MHz the option slowed the CPA through the cable with the 10 Ω
+and 22 Ω shunts.
 
 ### The probe's ground lead at 16 MHz
 
-At 16 MHz the probe's ground lead, the wire from the probe to its ground clip, does more than let
-the FM radio in: it loses part of the fast signal. With the 51 Ω shunt, we put a 10X probe on
-T.VCC, on channel 2, next to the coax cable on channel 1, and compared its captures with the
-cable's, moving only the probe's ground. The 16 MHz line is the part of the signal at the clock's
-frequency, a smooth wave that rises and falls once each tick:
+At 16 MHz, spa.py through the 10X probe with its long ground clip needed far more captures than
+through the coax cable. On our fourth board we put the probe on JP2 pin 2, the same point as T.VCC,
+with its clip on the GND point by the RST button, and ran spa.py with `--probe` four times as above,
+with the 22 Ω shunt and then with the 10 Ω one:
+
+| Shunt | spa.py without `--low-pass` | With it |
+|---|---|---|
+| 22 Ω | 1,195 captures in 173 s, M up to 4; 2,427 in 347 s, M up to 8 | 579 in 85 s, M up to 2; 768 in 112 s, M up to 4 |
+| 10 Ω | 4,891 captures in 704 s and in 700 s, M up to 16 | 961 in 140 s and 1,197 in 173 s, M up to 4 |
+
+Through the cable, with the same shunts, every run took 271 captures, spa.py's floor, so the probe
+needed at least 2 to 18 times as many. `--low-pass` cut the probe's captures 1.6 to 4.2 times with
+the 22 Ω shunt and 4.1 to 5.1 times with the 10 Ω one, though at 16 MHz the low-pass filter keeps
+only 2 % of what repeats once a tick. We think spa.py still sees the check in how the chip's current
+changes over many ticks, which is slower than the ticks. Before the 10 Ω runs the serial adapter's
+hub had lost its own supply, perhaps during the 22 Ω runs ("Setup problems we met"); without it the
+10 Ω runs took about as many captures, 4,423 and 3,955 without the option and 1,045 and 1,201 with
+it, and we ran them again once the supply was back. cpa.py found the key in every run through the
+probe, and needed medians of 450 and 350 captures with the 22 Ω shunt and 550 and 350 with the 10 Ω
+one without `--low-pass`, and 150 and 200 and then 200 and 200 with it, against 100 without the
+option and 150 with it through the cable.
+
+The probe's ground lead, the wire from the probe to its ground clip, lets the FM radio in, and at
+16 MHz it also loses part of the fast signal. On our third board, while it still had receptacles
+at R1 and the 51 Ω shunt in them, we put a 10X probe on T.VCC, on channel 2, next to the coax cable
+on channel 1, and compared its captures with the cable's, moving only the probe's ground. That
+board too ran past the 0.5 V rule with that shunt, T.VCC 0.61 V below JP4 pin 2. The 16 MHz line is
+the part of the signal at the clock's frequency, a smooth wave that rises and falls once each tick:
 
 | The probe's ground | Its 16 MHz line, as a fraction of the cable's |
 |---|---|
 | The long clip on the GND point by the RST button | 0.39 |
 | The long clip on the GND point by X1, its lead hanging | 0.39 |
-| The same clip and point, its lead wound round the probe and taped | 0.89 |
+| The same clip and point, its lead wound around the probe and taped | 0.89 |
 | The long clip on a GND pin of JP2 | 0.89 |
 | The ground spring on a GND pin of JP2 | 0.87 |
 
 ![The long ground lead at 16 MHz](docs/img/fast_3_ground_lead.png)
 
-Hanging, the lead lost the same on two different GND points; wound round the probe, the same lead on
-the same point gave 0.89, one run each. So the loss comes with the loop that the tip, the board and
-the lead make. We think the chip's fast current, flowing round the board, makes a magnetic field
-that changes at every tick, and that field makes a voltage round the loop, which acts as a coil of
-one turn ("The transformer"). That voltage adds to what the probe measures, and here it worked
-against the signal. A lead wound round the probe, the ground spring, or the clip on JP2's GND, next
-to T.VCC, keep the loop small. With the jumper on JP2's pins 2 and 4, pins 3 and 4 carry T.VCC next
+Hanging, the lead lost the same on two different GND points; wound around the probe,
+the same lead on the same point gave 0.89, one run each. So the loss comes with the loop
+that the tip, the board and the lead make. We think the chip's fast current, flowing
+around the board, makes a magnetic field that changes at every tick, and that field
+makes a voltage around the loop, which acts as a coil of one turn ("The transformer").
+That voltage adds to what the probe measures, and here it worked against the signal.
+A lead wound around the probe, the ground spring, or the clip on JP2's GND, next
+to T.VCC, keeps the loop small. With the jumper on JP2's pins 2 and 4, pins 3 and 4 carry T.VCC next
 to the GND pins 5 and 6, so a clip there must touch nothing but its own pin. We did not repeat this
 at 8 MHz.
 
-![The ground lead wound round the probe](docs/img/lead_taped.jpg)
+![The ground lead wound around the probe](docs/img/lead_taped.jpg)
 
-Our wound lead: round the probe's body and taped to it, its clip on the GND point by X1 at the
+Our wound lead: around the probe's body and taped to it, its clip on the GND point by X1 at the
 bottom; its probe has its tip on T.VCC.
-
-At 16 MHz, with a probe on channel 1 and its long clip by the RST button, spa.py needed M up to 32
-and 20 minutes with the 10 Ω shunt, and M up to 8 or 16 and 4 to 9 minutes with the 22 Ω shunt,
-against M = 1 through the coax cable. At 16 MHz the low-pass filter of `--low-pass` keeps only 2 %
-of what repeats once a tick. Yet put through it afterwards, the averages that the 20-minute run
-kept with `--save` gave each character at least 65.3 sigma, against 6.5 to 18.6 as the run
-printed, at the same M. The two runs with the 22 Ω shunt, put through it the same way, gave at least
-7.1 and 12.1 sigma, against 7.4 and 7.7 at their lowest as they ran. We think spa.py still sees
-the check in how the chip's current changes over many ticks, which is slower than the ticks. We
-have not run spa.py with `--low-pass` at 16 MHz, but these numbers make it worth a try there with a
-probe.
 
 ### The pickup with no amplifier
 
-Our pickup works with no amplifier at both clocks, the LED off: the transformer's SMA straight to
-channel 1 by a coax cable, through the 50 Ω terminator, at 0.02 V a division. The transformer passes
-no steady voltage, so the terminator is safe here, unlike on X1:
+Our pickup works with no amplifier at both clocks, the LED taken out: the transformer's SMA straight
+to channel 1 by a coax cable, through the 50 Ω terminator, at 0.02 V a division. The transformer
+passes no steady voltage, so the terminator is safe here, unlike on X1 with a jumper on JP2:
 
 ```
 venv\Scripts\python spa.py --port COM5 --volts-per-div 0.02
 venv\Scripts\python cpa.py --port COM5 --volts-per-div 0.02
 ```
 
-At 16 MHz the SPA found the password at M = 1 with 15.1 to 27.0 sigma, and the CPA needed a median
-of 150 captures; with the amplifier, below, it needed 100 to 150. At 8 MHz: 9.1 to 16.7 sigma, and
-300 captures.
+Every SPA run found the password at M = 1: at 26.9 to 43.4 sigma at 8 MHz and 14.7 to 25.0 at 16 MHz
+without `--low-pass`, and 26.1 to 44.6 and 16.3 to 28.3 with it. The CPA needed medians of 150 and
+150 captures at 8 MHz and 100 and 100 at 16 MHz without `--low-pass`, and 175 and 150 and then 150
+and 150 with it.
 
-With the amplifier at 16 MHz, the average of the captures spanned 2.0 V from lowest to highest,
-and each capture about 2.1 V, more than the 2 V that channel 1 holds at 0.2 V a division, the
-window that spa.py's `auto offset` line prints: the oscilloscope cuts off what goes past it. A
-10 dB attenuator, a small SMA part that makes a signal smaller, between the transformer's SMA and
-the amplifier brought the average down to 0.9 V, 2.2 times less. 10 dB is 3.2 times when both sides
-are 50 Ω; the transformer's side looks into the 10 Ω shunt, and we think the amplifier's input is
-not the 50 Ω its seller gives either, but we have not measured it. `--volts-per-div 0.5` makes room
-too. Screw the attenuator on with the amplifier unpowered, as you do its cables ("Wire it"). With
-the attenuator, at 0.2 V a division, the CPA needed a median of 150 captures; without it, at 0.5 V
-a division, 100.
+At 16 MHz the pickup's signal took the amplifier to the limit of its output ("The amplifier and the
+50 Ω load"). At 0.5 V a division, where channel 1 holds -2.5 V to +2.48 V, the first `auto offset`
+line through the amplifier read -0.900 V to +0.900 V, the larger peaks 1.0 times the others; through
+the pickup alone, at 0.02 V a division, it read 2.2 times, its larger peaks pointing up. With the
+10 dB attenuator between the transformer's SMA and the amplifier, the line read -0.360 V to
++0.760 V, 2.2 times again. From lowest to highest, our 64 captures of "0" spanned a median of 77 mV
+through the pickup alone, 1,088 mV, 14 times that, with the attenuator and the amplifier, and
+1,752 mV, 23 times, through the amplifier alone. Our amplifier gave about 30 times on its own ("The
+amplifier and the 50 Ω load"), so without the attenuator it was at its limit. At 8 MHz the same
+three spanned a median of 59 mV, 708 mV, 12 times that, and 1,400 mV, 24 times: there too the
+amplifier was at its limit. Screw the attenuator on with the amplifier unpowered, as you do its
+cables ("Wire it").
+
+At 0.2 V a division, the default of spa.py and cpa.py, the captures through the amplifier alone
+filled 86 % to 90 % of the window at 16 MHz, and both programs said so. cpa.py's captures of the
+encryption reached -0.96 V, and in each of its four runs of 1,000 captures it counted 20 to 28
+clipped samples; spa.py counted 1 in one of its four runs. Each run still found the password or the
+key. `--volts-per-div 0.5` gives the window more room, but only the attenuator keeps the amplifier
+inside its range. With the attenuator we ran at 0.2 V a division at 16 MHz and at 0.1 V at 8 MHz,
+the steps at which our 64 captures of "0" stopped reaching the window's ends; at 8 MHz cpa.py still
+counted 330 to 402 clipped samples in each run, and found the key each time.
 
 ![The pickup, the 10 dB attenuator and the amplifier](docs/img/pickup_pad_lna.jpg)
 
-Our plug-in pickup carries its own 10 Ω shunt: it plugs into R1's receptacle on T.VCC's side, and
-the red clip brings the supply from R1's other side to that shunt; the board is out of the picture.
 The attenuator is the silver part, the gold ones between it and the transformer's SMA connector are
-SMA adapters, and the amplifier sits on top.
+SMA adapters, and the amplifier sits on top. The photo is from our third board, of which only a
+corner shows at the left edge; "Our pickup" says how the pickup plugs in.
 
 ### Both clocks side by side
 
-The same board and bench, the LED off, the SPA at M = 1 in every run of this table; the CPA
-columns are medians over 20 orders, as above. At 8 MHz we used the attenuator too, to compare the
-clocks; the run without it there was at 0.2 V a division:
+The same board and bench, the LED taken out, all without `--low-pass`, the cells as in the table of
+"A bigger shunt: more signal, and more noise"; every SPA run was at M = 1 but the cable's with the
+10 Ω shunt at 8 MHz. The pickup alone ran at 0.02 V a division, the amplifier alone at 0.2 V, and
+the attenuator and the amplifier at 0.1 V at 8 MHz and 0.2 V at 16 MHz:
 
 | | 8 MHz, 3.3 V: SPA, sigma | 8 MHz: CPA, captures | 16 MHz, 5 V: SPA, sigma | 16 MHz: CPA, captures |
 |---|---|---|---|---|
-| Pickup, no amplifier, 10 Ω | 9.1 to 16.7 | 300 | 15.1 to 27.0 | 150 |
-| Pickup, attenuator and amplifier, 10 Ω | 8.9 to 15.8 | 300 | 11.7 to 21.0 | 150 |
-| Pickup and amplifier, no attenuator, 10 Ω | not run | 250 | not run | 100 |
-| Coax cable from X1, 10 Ω | 7.7 to 16.1 | 250 | 11.8 to 15.0 | 100 |
-| Coax cable from X1, 51 Ω | 31.3 to 41.1 | 325 | 24.6 to 37.3 | 150 |
+| Pickup, no amplifier | 26.9 to 43.4 | 150 and 150 | 14.7 to 25.0 | 100 and 100 |
+| Pickup, attenuator and amplifier | 22.7 to 33.7 | 150 and 150 | 14.7 to 27.2 | 100 and 100 |
+| Pickup and amplifier, no attenuator | 20.3 to 36.3 | 175 and 175 | 16.1 to 24.2 | 100 and 100 |
+| Coax cable from X1, 10 Ω | M = 2: 425 and 540 captures | 150 and 150 | 11.0 to 18.3 | 100 and 100 |
+| Coax cable from X1, 51 Ω | 13.5 to 29.2 | 150 and 150 | 15.1 to 25.6 | 175 and 150 |
 
-At 5 V and 16 MHz the CPA needed about half the captures it needed at 3.3 V and 8 MHz, in every row.
-Both the supply and the clock changed, so we cannot tell which of the two made the difference. With
-the LED off, the pickup needed no fewer captures than the cable: the transformer helps against noise
-that moves the whole supply, such as the LED's ("The transformer"). On this bench, with the LED off,
-the pickup alone at 0.02 V a division did about as well as with the amplifier. With the LED blinking
-we tried it only at 8 MHz, in "A differential probe: NewAE's CW501", where the CPA through it needed
-a median of 375 captures against 275 with the amplifier. The run of "The SPA through the pickup",
-through the amplifier with no attenuator, on another night, reached 21.0 to 33.7 sigma. On one
-afternoon at 8 MHz, in "A differential probe: NewAE's CW501", the SPA with the LED off gave the
-pickup alone 30.8 to 43.0 sigma, about three times the 9.1 to 16.7 that the table above got five
-days before, and the pickup and its amplifier 11.0 to 19.4, one run each.
+At 16 MHz the CPA needed fewer captures in four of the five rows, a median of 100 against 150 to
+175 at 8 MHz; with the 51 Ω shunt it needed 175 and 150 against 150 and 150. cpa.py
+records 70 µs at both clocks, from 5 µs before the trigger to 65 µs after it, and at 16 MHz the chip
+gets twice as far into the encryption in that time. In every 16 MHz run of the table, three to five
+key bytes, 1, 2 and 6 among them, leaked most 34.2 µs to 40.3 µs after the trigger, where the cycle
+simulator puts MixColumns: at 8 MHz that work comes after the capture ends. In every 8 MHz run the
+latest of the 16 bytes' peaks came 64.6 µs to 64.7 µs after the trigger, just before the capture
+ends. We cut the saved 16 MHz captures to the part of the encryption that an 8 MHz capture holds:
+the CPA then needed 100 to 200 captures in the five rows, against 150 to 175 at 8 MHz: 150 and 150
+with the pickup alone and with the attenuator, 200 and 200 with the amplifier alone and with the
+51 Ω shunt, and 100 and 150 with the 10 Ω one. So the 16 MHz runs needed fewer captures because
+their 70 µs hold twice as much of the encryption.
+
+In the SPA the pickup did at least as well as the cable with the 10 Ω shunt: 26.9 to 43.4 sigma at
+8 MHz, where the cable needed M = 2, and 14.7 to 25.0 at 16 MHz against 11.0 to 18.3. In these runs
+the pickup alone at 0.02 V a division gave the SPA higher sigmas than with the amplifier at 8 MHz,
+26.9 to 43.4 against 20.3 to 36.3 and 22.7 to 33.7, and about the same at 16 MHz. In the CPA the
+pickup alone and the cable with the 10 Ω shunt needed the same medians, 150 at 8 MHz and 100 at
+16 MHz. The amplifier alone needed 175 at 8 MHz, against 150 for the pickup alone and with the
+attenuator, and all three needed 100 at 16 MHz. With the LED blinking we ran the pickup at 8 MHz
+only, in "The setups side by side".
 
 ## A differential probe: NewAE's CW501
 
 NewAE's CW501 is a differential probe ("A differential probe, and the pickup") made for shunts like
-ours [32], [36]. Its two input pins plug onto JP2's pins 1 and 2, the two ends of R1, and from about
-20 kHz up it sends ten times the voltage between them to the oscilloscope [32], [36]. We tried it on
-two of our boards at 3.3 V and 8 MHz, with the LED of "Noise on purpose: the LED" off and blinking:
+ours [32], [38]. Its two input pins plug onto JP2's pins 1 and 2, the two ends of R1, and from about
+20 kHz up it sends ten times the voltage between them to the oscilloscope [32], [38]. We ran the
+attacks through it at 3.3 V and 8 MHz, with the LED of "Noise on purpose: the LED" off and blinking,
 next to the 10X probe on our second board (R1 51 Ω, only C1 on its supply: "A second board, with
-only C1 on its supply"), and next to the pickup on our third board. On the second board the CPA
-through the CW501 needed about a third of the captures that the 10X probe needed without the
-low-pass filter of "The filter". With that filter the two came close with the LED off, 250 captures
-against 300, and the CW501 still needed fewer with the LED blinking, 250 against 400. The LED did
-not make the CW501 need more. On the third board, the CW501 and the pickup with its amplifier needed
-about the same number. The LED still reaches the CW501, as a square wave, a signal that jumps
-between two levels. That is real current through R1: while the supply climbs, the chip's own charge
-takes extra current through the shunt, and while it falls, less. No probe across R1 can take that
-current out.
+only C1 on its supply"), and next to the pickup on our fourth board. On the second board the CPA
+through the CW501 needed about a fifth of the captures that the 10X probe needed without the
+low-pass filter of "The filter", but on that bench the 10X probe's captures carried 8.5 mV rms in
+the FM band, against 2.0 mV earlier that morning ("The attacks on the second board"). With that
+filter the two came close with the LED off, 200 captures against 250, and the CW501 still needed
+fewer with the LED blinking, 250 against 450. The CW501 itself needed 250 captures with the LED
+blinking and 200 with it off, with the filter or without it. The LED reaches the CW501 as a square
+wave, a signal that jumps between two levels. That is real current through R1: while the supply
+climbs, the chip's own charge takes extra current through the shunt, and while it falls, less. No
+probe across R1 can take that current out. On the fourth board, on a 10 Ω shunt, in both passes of
+"The setups side by side", each spa.py run through the CW501 or through our pickup took 271
+captures, the fewest spa.py takes, and each cpa.py run through them found the key ("Next to the
+pickup, on the fourth board").
 
 ### The CW501 and its supply
 
@@ -2993,10 +3442,10 @@ current out.
 
 The small blue board is the CW501, here not yet on a target, and the red box is its supply, NewAE's
 CW503. A flat cable with six wires joins them, in any of the CW503's 6-pin sockets, which share one
-pinout [37]. The CW503 gives the CW501 +7.8 V and -7.8 V, and takes its own power from a micro-USB
+pinout [39]. The CW503 gives the CW501 +7.8 V and -7.8 V, and takes its own power from a micro-USB
 cable or from the 5 V adapter that comes with it. Its three Power Good LEDs, for its +7.8 V, -7.8 V
-and +3.3 V outputs, stay lit while those outputs are up [37]. The CW501's amplifier, an AD8129 [36],
-[38], needs its supply at least 2 V above and below the voltage on the shunt [32], and +7.8 V and
+and +3.3 V outputs, stay lit while those outputs are up [39]. The CW501's amplifier, an AD8129 [38],
+[40], needs its supply at least 2 V above and below the voltage on the shunt [32], and +7.8 V and
 -7.8 V leave plenty of room around our 3.3 V. Off the board, the CW501's red PWR LED and one of its
 two green LEDs are lit; "Set its null" below puts the green one out. The silver part on its SMA
 connector is an SMA saver: an adapter that stays on the connector, so that it wears out instead of
@@ -3004,24 +3453,26 @@ the CW501's own connector as cables go on and off.
 
 **Power the CW503 before the board, and turn the board off before the CW503.** The AD8129 allows any
 input from 0.3 V below its negative supply to 0.3 V above its positive one, and past those limits
-its data sheet warns of permanent damage [38]. With the CW503 off, the CW501's supplies are not
+its data sheet warns of permanent damage [40]. With the CW503 off, the CW501's supplies are not
 powered and sit near 0 V, and the 3.3 V on JP2 is far outside that. So plug the CW503 in first and
 wait for its Power Good LEDs, then plug the serial adapter into the PC, which powers the board. To
 stop, unplug the serial adapter first, then the CW503.
 
 The CW501's output leaves through a 49.9 Ω resistor to its SMA connector (R5 on the CW501's
-schematic [36], not the board's R5). Into the oscilloscope's 1 MΩ, above about 20 kHz, the CW501
-gives its full ten times. A 50 Ω terminator would share the voltage with that 49.9 Ω, half each, and
-the oscilloscope would get only half: take the CW501's coax to channel 1 with no terminator. Channel
-1 stays at 1X: the CW501 makes the shunt's voltage ten times bigger, where a 10X probe makes it ten
-times smaller, and spa.py and cpa.py set channel 1 to 1X themselves. Once the coax is on, the metal
-of the SMA connector and of the SMA saver is the oscilloscope's ground ("Every ground clip is the
-same wire"): keep them off the board, as with the pickup's SMA connector ("Our pickup").
+schematic [38], not the board's R5). Into the oscilloscope's 1 MΩ, above about 20 kHz, the CW501
+gives its full ten times. What bounces back up the coax from that 1 MΩ ("The amplifier and the 50 Ω
+load") ends in the 49.9 Ω, which matches the coax. A 50 Ω terminator would share the voltage with
+that 49.9 Ω, half each, and the oscilloscope would get only half: take the CW501's coax to channel 1
+with no terminator. Channel 1 stays at 1X: the CW501 makes the shunt's voltage ten times bigger,
+where a 10X probe makes it ten times smaller, and spa.py and cpa.py set channel 1 to 1X themselves.
+Once the coax is on, the metal of the SMA connector and of the SMA saver is the oscilloscope's
+ground ("Every ground clip is the same wire"): keep them off the board, as with the pickup's SMA
+connector ("Our pickup").
 
 On JP2's pins 1 and 2 a jumper would short R1 ("Build the board"); the CW501 does not, since its
-amplifier's inputs draw at most 2 µA as long as R1 carries less than about 0.5 V [38]. The CW501 has
-a common-mode reference point, a pin that can join its ground to the board's [32]; the CW503's
-converters keep the probe's ground apart from its own USB [37]. We left that pin unconnected: on our
+amplifier's inputs draw only a few µA as long as R1 carries less than about 0.5 V [40]. The CW501
+has a common-mode reference point, a pin that can join its ground to the board's [32]; the CW503's
+converters keep the probe's ground apart from its own USB [39]. We left that pin unconnected: on our
 bench the coax ties the CW501's ground to the oscilloscope's, and the trigger probe's ground clip
 ties the board's GND to the oscilloscope's too.
 
@@ -3032,22 +3483,24 @@ The resistor and the input's capacitance form a low-pass filter. We read the CW5
 resistor in place and again with it shorted. The ratio of the two showed how the voltage at its
 input fell as the frequency rose from 0.5 MHz to 8 MHz, and that gave about 3 pF, for the CW501 as
 it comes, with its two female input pins. It was rough work, so take the 3 pF only as an
-approximate figure. For comparison, the data sheet of our 10X probe, a Siglent PP215, gives it 16 pF
-to 20 pF [20].
+approximate figure. For comparison, Siglent's data sheet gives our 10X probe, a PP215, 13 pF to
+17 pF, and an older edition gives 16 pF to 20 pF [20].
 
 ![The CW501 on JP2 of the second board, drawn](docs/img/setup_diff.png)
 
 ### Set it up
 
 1. With the serial adapter and the CW503 unplugged, clear JP2's pins 1 and 2. If your pickup is
-   wired to them, take its wires off; on our third board we took the pickup out and put the plug-in
-   10 Ω shunt of "Plug-in shunts" in R1's place. Take every jumper off JP2. If the amplifier is on
-   channel 1, unplug its USB-C before you take its coax off ("Wire it"), and take the 50 Ω
-   terminator off channel 1.
+   wired to them, take its wires off; on our fourth board we took the pickup out and put the
+   plug-in 10 Ω shunt of "Plug-in shunts" in R1's place. Take every jumper off JP2. If the
+   amplifier is on channel 1, unplug its USB-C before you take its coax off ("Wire it"), and take
+   the 50 Ω terminator off channel 1.
 2. Plug the CW501 onto JP2's pins 1 and 2, the row next to R1 (the photo of JP2's rows is in "Noise
    on purpose: the LED"). We put its + input on pin 2, on T.VCC's side; the other way round only
    turns the trace over.
-3. Take its coax to channel 1, with no terminator, and its flat cable to the CW503.
+3. If the 10X probe is on channel 1, move its plug to channel 2 or take it off. Take a 50 Ω coax
+   cable, SMA to BNC, from the CW501's SMA connector to channel 1, with no terminator, and the flat
+   cable from the CW501 to the CW503.
 4. Leave the trigger probe as in the lessons: its tip on T.TRIG, its ground clip on GND, its plug in
    EXT.
 5. Plug in the CW503, wait for its Power Good LEDs, then plug in the serial adapter.
@@ -3072,9 +3525,10 @@ that trimmer. Two green LEDs beside it show which way to turn it, and with both 
    changes. If the other green LED lights up, you went past it: turn back a little. Touch only the
    screw with the screwdriver.
 3. Before each run, with the chip waiting for the PC, check that both green LEDs are out, and set
-   the null again if one is lit. One that blinks while the chip encrypts did no harm here: one
-   blinked during our first CPA run through the CW501, and the runs after it, with the same null,
-   found the key.
+   the null again if one is lit. One that blinks while the chip encrypts did no harm in our runs:
+   one blinked faintly during the first CPA run of "The attacks on the second board", which found
+   the key, and the runs through the CW501 after it, with the same null, found the key and the
+   password.
 
 <p align="center">
   <img src="docs/img/diff_null_green.jpg" height="340" alt="The CW501 on JP2 with a green LED lit">
@@ -3082,39 +3536,37 @@ that trimmer. Two green LEDs beside it show which way to turn it, and with both 
   <img src="docs/img/diff_null_done.jpg" height="340" alt="Both green LEDs out">
 </p>
 
-The CW501 standing on JP2 of our second board, behind JP8 and JP9, whose labels and free pins show
-in front of it: a green LED lit, then its trimmer turned with a small screwdriver, then both green
-LEDs out, with the red PWR LED still on. Its SMA connector, with the SMA saver, points up, and its
-flat cable runs down to the CW503.
+The CW501 standing on JP2 of our second board, behind JP8 and JP9, whose free pins and one label
+show in front of it: a green LED lit, then its trimmer turned with a small screwdriver, then both
+green LEDs out, with the red PWR LED still on. Its SMA connector, with the SMA saver, points up, and
+its flat cable runs down to the CW503.
 
-After the null, the CW501's output averaged -0.52 V on the second board, and +0.84 V, then +0.20 V
-after a second null, on the third board, where NewAE expects about 0 V [32]. spa.py and cpa.py
-center the trace themselves, so in our runs that did not matter. Their first try can reach the edge
-of the window, as the "samples at the lowest code" of the first line below say, and then they move
-the offset and try again. This is spa.py through the CW501 on the second board, with the LED off:
+NewAE expects the CW501's output at about 0 V after the null [32]. Ours averaged +0.03 V on the
+second board, with the chip waiting. spa.py and cpa.py center the trace themselves. Their first try
+can still reach the edge of the window: through the CW501 with the LED off, cpa.py's first
+`auto offset` line ended with `8 samples at the lowest code`, and it moved the offset and tried
+again. This is spa.py through the CW501 on the second board, with the LED off:
 
 ```
-auto offset, probe at +0 V: -1.000 to -0.288 V (-1.000 to -0.296 V at 0.05 and 99.95 %), the larger peaks negative, 1.7 times the others, 2120 samples at the lowest code
-auto offset, probe at +1.08 V: -1.544 to -0.288 V (-1.360 to -0.296 V at 0.05 and 99.95 %), the larger peaks negative, 3.0 times the others
-auto offset: +0.84 V, the window -1.840 to +0.152 V
-position 0: 'd' at 29.1 sigma, M = 1, 5 s
-position 1: 'r' at 39.1 sigma, M = 1, 5 s
-position 2: '3' at 34.0 sigma, M = 1, 5 s
-position 3: 'g' at 35.4 sigma, M = 1, 5 s
-position 4: 'c' at 48.1 sigma, M = 1, 5 s
-position 5: 'l' at 37.8 sigma, M = 1, 5 s
-position 6: '4' at 49.6 sigma, M = 1, 5 s
+scope: Siglent Technologies SDS1202X-E over USB (USB0::62701::60986::<serial number>::0::INSTR)
+auto offset, probe at +0 V: -0.984 to +0.280 V (-0.792 to +0.264 V at 0.05 and 99.95 %), the larger peaks negative, 3.0 times the others
+auto offset: +0.24 V, the window -1.240 to +0.752 V
+position 0: 'd' at 25.3 sigma and 24.6 on new captures, M = 1, 6 s
+position 1: 'r' at 37.3 sigma and 38.0 on new captures, M = 1, 6 s
+position 2: '3' at 45.5 sigma and 45.1 on new captures, M = 1, 6 s
+position 3: 'g' at 41.5 sigma and 39.9 on new captures, M = 1, 6 s
+position 4: 'c' at 46.8 sigma and 46.9 on new captures, M = 1, 6 s
+position 5: 'l' at 36.8 sigma and 37.6 on new captures, M = 1, 6 s
+position 6: '4', and the target answered OK, M = 1, 5 s
 password: dr3gcl4
-259 captures in 33 s
-alignment: the captures moved up to 2.10 ns, with a standard deviation of 0.65 ns
+271 captures in 40 s
+alignment: the captures moved up to 2.17 ns, with a standard deviation of 0.59 ns
 ```
 
 If it does not work through the CW501, check that channel 1 has no terminator, that the CW503's
 Power Good LEDs are lit and its flat cable is in, that the CW501 sits on JP2's pins 1 and 2, and
-that both green LEDs are out with the chip waiting. Apart from a run cut short when the
-oscilloscope's USB connection dropped, our only failed runs through it came after a break of two and
-a half hours: with everything plugged in again and the null set again, the same runs found the
-password.
+that both green LEDs are out with the chip waiting. "Setup problems we met" has more of what went
+wrong on our bench.
 
 ### The LED's mountains through the CW501
 
@@ -3131,14 +3583,15 @@ the CW501's output the lower one. The CW501 stands on JP2, its coax goes to chan
 cable to the CW503, out of the picture; the 10X probe on T.VCC goes to channel 2, and the Bus Pirate
 6 that blinks the LED is on the left.
 
-For the two screens below the oscilloscope triggered on T.VCC, on channel 2, as it fell through
-3.06 V with the LED off and through 2.92 V with it blinking; the attacks trigger on EXT, as in the
-lessons. Channel 1 was at DC, 1X, 0.2 V a division and an offset of +0.12 V, channel 2 at DC, 10X,
-0.1 V a division and an offset of -2.75 V, the time base at 5 µs a division, with the 20 MHz limit
-on both. The f in the top right corner is the oscilloscope's frequency counter, which reads the
-trigger channel [10]; here it does not show the LED's 100 kHz, and we did not use it. With the LED
-off, both traces are flat: T.VCC near the top, and the CW501's output a band, the chip's own fast
-work:
+We took the two screens below after another null, which left the CW501's output at -0.52 V on
+average with the chip waiting. For them, the oscilloscope triggered on T.VCC, on channel 2, as it
+fell through 3.06 V with the LED off and through 2.92 V with it blinking; the attacks trigger on
+EXT, as in the lessons. Channel 1 was at DC, 1X, 0.2 V a division and an offset of +0.12 V, channel
+2 at DC, 10X, 0.1 V a division and an offset of -2.75 V, the time base at 5 µs a division, with the
+20 MHz limit on both. The f in the top right corner is the oscilloscope's frequency counter, which
+reads the trigger channel [11]; here it does not show the LED's 100 kHz, and we did not use it.
+With the LED off, both traces are flat: T.VCC near the top, and the CW501's output a band, the
+chip's own fast work:
 
 ![The LED off: both channels flat](docs/img/diff_screen_led_off.png)
 
@@ -3164,11 +3617,11 @@ with a correlation of -0.91. It is negative because the CW501's + input sits on 
 so more current into the chip pulls its output down; the other way round only turns the trace over,
 as with the transformer ("The pickup's bench"). The CW501 gives ten times that current times R1's 51
 Ω, so how far its output moves for each volt per microsecond of slope gives the chip's capacitance:
-2.5 nF, close to the 2.2 nF that "A bigger shunt: more signal, and more noise" found on another
-board. Below about 20 kHz the CW501 gives less than ten times [32]; with that modelled, the same
-capture gives 2.2 nF to 2.3 nF, but fits it less well. That current really flows through R1, so
-every probe across R1 sees it: a differential probe takes out only the common mode, what moves both
-ends of R1 together ("Across the shunt with two probes and Math").
+2.5 nF, close to the 2.2 nF that "A bigger shunt: more signal, and more noise" found on our fourth
+board. NewAE's page says the CW501 gives less than ten times below about 20 kHz [32]; with that
+modeled, the same capture gives 2.3 nF to 2.4 nF, but the fit is worse. That current really flows
+through R1, so every probe across R1 sees it: a differential probe takes out only the common mode,
+what moves both ends of R1 together ("Across the shunt with two probes and Math").
 
 ### The attacks on the second board
 
@@ -3190,82 +3643,82 @@ venv\Scripts\python cpa.py --port COM5 --probe --channel 2 --low-pass
 venv\Scripts\python spa.py --port COM5 --probe --channel 2 --low-pass
 ```
 
-We ran them in turn on that bench in about an hour, with the LED off and blinking. Each CPA cell is
-the median, over 20 random orders of the same captures (1,000 for the CW501, 2,000 for the 10X
-probe), of how many captures cpa.py needed for the whole key, counted as "How many captures" does;
-the range over the orders is in brackets. One run of the commands above stops as soon as the key
-checks out, so it gives one count, like one of the 20 orders; a new run brings new noise and can
-need more ("How many captures"). Our CPA runs left `--low-pass` out; the rows marked "afterwards"
-put the same captures through its filter, as "A bigger shunt: more signal, and more noise" does:
+We ran them in turn on that bench in 37 minutes, with the LED off and blinking. cpa.py ran with
+`--traces 1000 --every 1000` through the CW501 and `--traces 2000 --every 2000` through the 10X
+probe, so that it took all those captures and then attacked once. Each CPA cell is the median, over
+20 random orders of those captures, of how many captures cpa.py needed for the whole key, counted
+as "How many captures" does; the range over the orders is in parentheses. One run of the commands
+above stops as soon as the key checks out, so it gives one count, like one of the 20 orders; a new
+run brings new noise and can need more ("How many captures"). Our CPA runs left `--low-pass` out;
+the rows marked "afterwards" put the same captures through its filter, as "What the probe sees"
+does:
 
 | CPA on the second board, R1 51 Ω: median captures for the key | LED off | LED at 100 kHz |
 |---|---|---|
-| CW501 on JP2, channel 1 | 275 (200 to 450) | 250 (200 to 450) |
-| CW501, `--low-pass` afterwards | 250 (150 to 550) | 250 (150 to 600) |
-| 10X probe on T.VCC, channel 2 | 750 (600 to 1,000) | 900 (700 to 1,500) |
-| 10X probe, `--low-pass` afterwards | 300 (200 to 400) | 400 (300 to 600) |
+| CW501 on JP2, channel 1 | 200 (150 to 500) | 250 (150 to 500) |
+| CW501, `--low-pass` afterwards | 200 (150 to 300) | 250 (150 to 500) |
+| 10X probe on T.VCC, channel 2 | 1,075 (850 to 1,400) | 1,375 (750 to 1,950) |
+| 10X probe, `--low-pass` afterwards | 250 (150 to 500) | 450 (300 to 650) |
 
-With the low-pass filter the 10X probe needed less than half the captures: about as many as the
-CW501 with the LED off, and more with it blinking. The SPA, one run each:
+With the low-pass filter the 10X probe needed less than a quarter of the captures with the LED off,
+250 against 1,075, close to the CW501's 200. With the LED blinking it needed about a third, 450
+against 1,375, more than the CW501's 250. The SPA, one run each:
 
 | SPA on the second board, R1 51 Ω | LED off | LED at 100 kHz |
 |---|---|---|
-| CW501 on JP2 | M = 1: 259 captures in 33 s, 29.1 to 49.6 sigma | M = 1: 259 captures in 33 s, 13.7 to 29.3 sigma |
-| 10X probe on T.VCC | M rose from 1 to 32: 7,067 captures in 859 s, about 14 minutes | M rose from 1 to 32: 8,547 captures in 1,039 s, about 17 minutes |
-| 10X probe on T.VCC, `--low-pass` | M rose from 1 to 2: 481 captures in 60 s | M = 1: 259 captures in 33 s, 5.5 to 11.6 sigma |
+| CW501 on JP2 | M = 1: 271 captures in 40 s, 25.3 to 46.8 sigma | M = 1: 271 captures in 39 s, 18.7 to 24.5 sigma |
+| 10X probe on T.VCC | M rose from 1 to 8: 2,123 captures in 304 s, about 5 minutes | M rose from 1 to 16: 4,907 captures in 700 s, about 12 minutes |
+| 10X probe on T.VCC, `--low-pass` | M rose from 1 to 2: 384 captures in 57 s | M = 1: 271 captures in 40 s, 5.9 to 16.0 sigma |
 
-On another day the same board gave the 10X probe M = 1 ("A second board, with only C1 on its
-supply"). Its counts moved a lot from run to run. The table's runs came after we put the 10X probe
-on again twice. Before that, with the LED off, one run each and no `--low-pass`, the CPA through the
-10X probe needed 4,300 captures with the CW501 on JP2 and 4,100 with the CW501 off the board: the
-CW501 on JP2 made no clear difference to it. After we put it on again, it needed 1,000, and a few
-minutes later, with the same placement, 3,000 captures were not enough. Its long ground lead picks
-up radio, and how much changes with how the lead lies and from hour to hour ("Less noise: a ground
-spring or a coax cable"). The CW501 has no ground lead: its medians, two hours apart, were 250 and
-275 with the LED off, and 250 and 250 with it blinking.
+271 captures at M = 1 is the fewest spa.py takes ("Run the SPA yourself"), so in those cells only
+the sigmas tell the runs apart: the leader's, the first sigma on each position line, from position
+0 to position 5.
 
-### Next to the pickup, on the third board
+About an hour before, on the same board and on channel 1, the 10X probe had needed far fewer
+captures without `--low-pass`: the SPA took 271 and 384, and the CPA found the key with 300. Its
+long ground clip lay close to its hook then, the smaller loop of "Less noise: a ground spring or a
+coax cable", and its captures carried 2.0 mV rms in the FM band, against 8.5 mV right after the runs
+above. In between, we had taken the probe off the board, hooked it on again on channel 2 with its
+clip set the same way, and put the CW501 on JP2.
 
-On our third board the pickup sits in R1's place with its own 10 Ω shunt, and its red wire sits on
-JP2's pin 1 ("Our pickup"). So we measured the pickup first, with and without its amplifier, then
-took it out to make room for the CW501: the plug-in 10 Ω shunt of "Plug-in shunts" in R1's place,
-and the CW501 on JP2's pins 1 and 2. The same board, firmware and LED, within an hour. The CPA,
-medians over 20 orders of 1,000 captures, 2,000 for the pickup without its amplifier:
+Then we took the CW501 off the board, its coax still on channel 1, and left the 10X probe as it
+was, the LED off. The FM band read 6.3 mV. Without `--low-pass` the SPA took 805 captures, against
+2,123 with the CW501 on JP2, and the CPA's median was 550 (450 to 750), against 1,075. With
+`--low-pass` the counts did not fall: the SPA took 542 captures, against 384, and the CPA's median,
+with the filter put on afterwards, was 300 (200 to 400), against 250. One run each, and the runs
+without the CW501 all came after those with it, so a slow change on the bench, such as in the
+radio, would look like an effect of the CW501: we cannot say how much of the difference the CW501
+made. A long ground lead picks up radio, and how much changes with how it lies and from hour to
+hour. The CW501 has no ground lead: on our fourth board, with the LED off, its captures carried
+less than 2 mV rms in the FM band ("Radio, and power-on").
 
-| CPA on the third board, 10 Ω: median captures for the key | LED off | LED at 100 kHz |
-|---|---|---|
-| Pickup and amplifier | 275 (100 to 950) | 275 (150 to 450) |
-| CW501 on the plug-in 10 Ω shunt | 275 (100 to 800) | 250 (150 to 350) |
-| Pickup without its amplifier, 0.02 V a division | 225 (150 to 400) | 375 (150 to 1,300) |
+### Next to the pickup, on the fourth board
 
-The CW501 gave the same medians as on the second board, with R1 of 51 Ω. Without its amplifier, the
-pickup did as well with the LED off, but the LED cost it more captures, up to 1,300 in one order.
-
-The SPA, later that day, one run each; every run found the password at M = 1, with 259 captures in
-33 s:
-
-| SPA on the third board, 10 Ω: M = 1, sigma | LED off | LED at 100 kHz |
-|---|---|---|
-| CW501 on the plug-in 10 Ω shunt | 36.8 to 59.4 | 5.6 to 10.6 |
-| Pickup and amplifier | 11.0 to 19.4 | 6.4 to 9.9 |
-| Pickup without its amplifier, 0.02 V a division | 30.8 to 43.0 | 6.4 to 12.7 |
-
-With the LED off, the CW501's lowest sigma, 36.8, stood above the highest through the pickup and its
-amplifier, 19.4, and the pickup without its amplifier came much nearer the CW501. With the LED
-blinking, all three came out alike. We have not looked into why the amplifier gave the SPA less
-here; on another night the run of "The SPA through the pickup" reached 21.0 to 33.7 sigma.
+On our fourth board we measured the same chip through the CW501, through our pickup alone and with
+each of two amplifiers, and in four ways against GND, with the LED off and blinking: "The setups
+side by side" has the runs of its two passes. In those runs the CW501 on the plug-in 10 Ω shunt and
+the pickup on its own 10 Ω found the password in 271 captures each time, the fewest spa.py takes,
+and cpa.py found the key with its 1,000 captures each time. Two spa.py tries through the pickup that
+a loose trigger probe stopped, and a cpa.py run that a USB hub cut short, were run again ("Setup
+problems we met"). Without `--low-pass`, spa.py gave the CW501 30.5 to 58.5 sigma with the LED off
+and 14.6 to 20.8 with it blinking, and the pickup with no amplifier 34.5 to 47.2 and 18.1 to 26.5.
+Counted as that section counts them, cpa.py needed 100 to 150 captures through the CW501 and 150 to
+200 through the pickup alone.
 
 ### A tone on the supply, from 0.1 MHz to 30 MHz
 
-To see how much of a moving supply reaches each one, frequency by frequency, we fed a tone, a sine
+To see how much of a moving supply reaches the CW501 and the pickup, we fed a tone, a sine
 wave of one frequency, from a signal generator, a UNI-T UTG962E, into the supply between R5 and R1
-of the third board. It went in through the lead below, in the LED's hole, with the LED taken out:
-two 51 Ω resistors in series with a 100 nF C0G capacitor. The capacitor keeps the board's 3.3 V out
-of the generator, and the resistors limit the current the generator pushes in. One frequency at a
-time, with the generator set to 2 V peak to peak, we measured the tone at T.VCC with the 10X probe
-on channel 2, and across the shunt with the CW501, or the pickup and its amplifier, on channel 1,
-with no bandwidth limit. With the CW501 on JP2, turn the generator's output on only while the CW503
-is on: the tone reaches JP2 too.
+of our fourth board. It went in through the lead below, in C3's receptacle, the LED's place, with
+the LED taken out: two 51 Ω resistors in series with a 100 nF C0G capacitor. The capacitor keeps
+the board's 3.3 V out of the generator, and the resistors limit the current the generator pushes
+in. The generator's ground lead went on the GND test point next to the RST button: like a probe's
+ground clip, it goes on GND only. One frequency at a time, with the generator set to 2 V peak to
+peak, we measured the tone at T.VCC with the 10X probe on channel 2, its tip on JP2's pin 2, and
+across the shunt on channel 1 with the CW501, or the pickup with and without its amplifier, with
+no bandwidth limit. We also measured the pickup with NewAE's CW502 in its amplifier's place
+("NewAE's CW502 amplifier"). With the CW501 on JP2, turn the generator's output on only while the
+CW503 is on: the tone reaches JP2 too.
 
 ![Our lead for the generator](docs/img/diff_injector.jpg)
 
@@ -3275,51 +3728,291 @@ series, their order does not matter.
 ![How much of a tone on the supply crosses the shunt](docs/img/diff_2_ripple.png)
 
 The figure divides the tone across the shunt by the tone at T.VCC. Both scales are logarithmic, so
-the model, the dashed line, is straight. The model is that of "A bigger shunt: more signal, and more
-noise": the chip's own charge, 2.2 nF, takes a current through the 10 Ω shunt that grows in step
-with the frequency f, so the tone across the shunt is 2πf × 10 Ω × 2.2 nF times the tone at T.VCC,
-about 0.14 times at 1 MHz. From 0.1 MHz to 2 MHz both stayed between 0.85 and 1.13 times that line:
-the transformer let through about as much of the moving supply as the differential probe, and what
-both saw matches the current that the chip's charge would take, the same current that makes the
-LED's square wave above. From 5 MHz to 10 MHz the curve of the pickup and its amplifier stood
-2.2 to 3.5 times as high as the CW501's, above the line, while the CW501's stayed below it. We have
-not found why.
+0.1 to 1 takes as much room as 1 to 10, and the model, the dashed line, is straight. The model is
+that of "A bigger shunt: more signal, and more noise": the 2.2 nF found there takes a current
+through the 10 Ω shunt that grows in step with the frequency f, so the tone across the shunt is 2πf
+× 10 Ω × 2.2 nF times the tone at T.VCC, about 0.14 times at 1 MHz. From 0.1 MHz to 2 MHz the
+CW501's points stayed between 0.88 and 1.17 times that line, and those of the pickup and its
+amplifier between 0.74 and 1.27: the transformer let through about as much of the moving supply as
+the differential probe, and what both saw comes close to the current that the chip's charge would
+take, the same current that makes the LED's square wave above. The pickup's shunt gets less of that
+current: if the amplifier's input is 50 Ω, a sixth of it goes through the pickup ("Impedance: the
+pickup on the shunt"), so the pickup's points should sit at about 0.83 times the CW501's. From
+0.5 MHz to 2 MHz, tone by tone, they came to 0.84 to 0.87 times the CW501's, and 1.08 times at
+0.1 MHz and 0.94 times at 0.2 MHz. From 5 MHz to 10 MHz both stood below the line, the CW501's
+points at 0.71 to 0.78 times it and the pickup's at 0.69 to 0.70: tone by tone, the pickup's came to
+0.90 to 0.96 times the CW501's. There the tone at T.VCC itself came out 1.3 to 1.5 times as strong
+in the pickup's sweep as in the CW501's, and we have not found why. Each divided by its gain alone,
+without T.VCC's tone, the pickup's tone across the shunt came to 1.14 to 1.36 times the CW501's.
 
 Each curve divides by a fixed gain, 10 for the CW501 and 32 for the pickup and its amplifier ("The
 amplifier and the 50 Ω load"), and a gain that changes with the frequency would move its curve up or
-down. A second run over the same frequencies without the amplifier put the amplifier's own gain at
-31 to 38 times from 0.1 MHz to 20 MHz, which moves its curve by about a fifth at most. NewAE's
-typical response of the CW501 is not flat either: from 2 MHz it rises by about 1.5 dB to 30 MHz, the
-end of the figure, and by about 6 dB to 90 MHz [36]. Above 15 MHz, T.VCC comes through the 10X
-probe's long ground lead, which loses part of a fast signal ("The probe's ground lead at 16 MHz"),
-so the right end of the figure is less sure. At 3 MHz the tone at T.VCC came out weakest, under
-1 mV, so the two 3 MHz points are less sure too, and drawn hollow.
+down. A sweep through the pickup without the amplifier, at the same frequencies, put the amplifier's
+own gain at 31 to 36 times from 0.1 MHz to 10 MHz, which moves its curve there by about a tenth at
+most. NewAE's typical response of the CW501 is not flat either: from 2 MHz it rises by about 2 dB to
+30 MHz, the end of the figure, and by about 6 dB to 90 MHz [38]. Below 2 MHz that response falls by
+about 5 dB to 0.1 MHz, and the CW501's points in the figure show no such fall. Above 15 MHz, T.VCC
+comes through the 10X probe's long ground lead, which loses part of a fast signal ("The probe's
+ground lead at 16 MHz"), so the right end of the figure is less sure. At 3 MHz the tone at T.VCC
+came out weakest, under 1 mV, so the two 3 MHz points are less sure too, and drawn hollow.
 
 ### Radio, and power-on
 
-With the LED off and the 20 MHz limit on, in 64 captures at 0.2 V a division, the FM band, 80 MHz to
-110 MHz, carried 1.8 mV rms at the CW501's output, most of it the oscilloscope's own noise at that
-scale. Through the pickup, at the amplifier's output, it carried 20.8 mV, its strongest line near
-the station at 87.8 MHz ("Less noise: a ground spring or a coax cable"). We did not measure either
-gain at those frequencies, so we cannot say how much less radio the CW501 picks up at the shunt.
+On our fourth board, with the LED off and the 20 MHz limit on, in 64 captures at 0.2 V a division,
+the FM band, 80 MHz to 110 MHz, carried 1.9 mV and 1.8 mV rms at the CW501's output, in two sets a
+day apart, most of it the oscilloscope's own noise at that scale. Through the pickup, at the
+amplifier's output, it carried 9.5 mV and 11.3 mV in two sets six hours apart, its strongest line
+near the station at 87.8 MHz ("Less noise: a ground spring or a coax cable"). We did not measure
+either gain at those frequencies, so we cannot say how much less radio the CW501 picks up at the
+shunt.
 
-An amplifier after the CW501 would get its output at power-on, so we looked at that too. We plugged
-the serial adapter in three times with the pickup without its amplifier and three times with the
-CW501, each into a 50 Ω terminator on channel 1, the load an amplifier gives, and triggered on T.VCC
-through the 10X probe; that terminator was for this test only. At the start of each record, 15 µs
-before T.VCC crossed 1 V, it already stood at about 0.5 V to 0.8 V, so these records hold smaller
-rises than the one of "What the transformer keeps away from the amplifier". The pickup moved at most
-33 mV, in short spikes just before and during the rise, and averaged over 200 ns it stayed within
-1 mV. The CW501's output rested at +0.26 V with the board off, spiked up to 88 mV from that level in
-the same way, and then fell: by the end of the record, 55 µs after the trigger, its average over
-200 ns was 19 to 42 mV below that level. We set its null with the board running, so we think it was
-heading for the level it has then. We did not put an amplifier after the CW501: its output is
-already ten times the voltage across the shunt, and the attacks above did not need one.
+An amplifier after the CW501 would get its output at power-on, so we looked at that too, on our
+third board, while it still had receptacles at R1. We plugged the serial adapter in three times with
+the pickup without its amplifier and three times with the CW501, each into a 50 Ω terminator on
+channel 1, the load an amplifier gives, and triggered on T.VCC through the 10X probe; that
+terminator was for this test only. At the start of each record, 15 µs before T.VCC crossed 1 V, it
+already stood at about 0.5 V to 0.8 V, so these records hold smaller rises than the one of "What the
+transformer keeps away from the amplifier". The pickup moved at most 33 mV, in short spikes just
+before and during the rise, and averaged over 200 ns it stayed within 1 mV. The CW501's output
+rested at +0.26 V with the board off, spiked up to 88 mV from that level in the same way, and then
+fell: by the end of the record, 55 µs after the trigger, its average over 200 ns was 18 mV to 40 mV
+below that level. We set its null with the board running, so we think it was heading for the level
+it has then. We did not put an amplifier after the CW501: its output is already ten times the
+voltage across the shunt, and the attacks above did not need one.
+
+## Setup problems we met
+
+These went wrong on our benches, and any of them can happen on yours. Some stopped a program with a
+message, but most gave no error: an attack took longer, or a reading did not fit. Our boards go by
+the numbers of "Experiments with the probe".
+
+### Parts in receptacles
+
+- On a board with receptacles at R1, T.VCC reads low, yet the chip answers and spa.py finds the
+  password: look at R1's place. Our third board, while it still had receptacles at R1, once ran with
+  nothing in them: the probe read 2.34 V at T.VCC in DC, the chip sent its `password` line and
+  spa.py found the password; with the shunt back in, T.VCC read 3.05 V. At 2.34 V the chip is under
+  the 2.4 V it needs at 8 MHz [8], and under the 2.5 V to 2.9 V at which the reset at low voltage
+  that "A new chip" turns on should have stopped it; we did not read that chip's fuses that day. The
+  chip must not run that way ("Plug-in shunts"). On our fourth board, with R1's place empty, avrdude
+  stopped twice in a row with `Error: programmer is out of sync` and
+  `Error: unable to write flash (rc = -1)`, and loaded the firmware once the shunt was back in. Both
+  times we had just worked on the board and left the shunt out. Look at R1's place before you plug
+  the serial adapter in.
+- T.VCC reads under 3.0 V, or moves from one check to the next: a part may sit loose in its
+  receptacles. On our fourth board, where every part sits in receptacles, the probe read T.VCC at
+  2.45 V to 2.98 V in six checks while we pushed the plug-in 10 Ω shunt home, tried a second one
+  and worked on R5's contact; after one more try it read 3.127 V. Check a plug-in shunt with the
+  multimeter as "Plug-in shunts" says, never with a probe across it ("A ground clip on anything but
+  GND makes a short circuit"). If the reading wanders, or the current is far from what your other
+  shunts give, unplug the serial adapter, push the part home, plug the adapter back in and read
+  again.
+- The readings do not fit the board you think you have: a part from an earlier test may still sit in
+  its receptacles, or in the wrong ones. On our fourth board a 220 µF capacitor stayed at C6 for
+  five SPA runs after the test that used it, and another time we plugged it into C7, before R5,
+  where we meant C6. On that board, with the 10 Ω shunt and the LED blinking, the capacitor at C6
+  brought the noise at T.VCC between 0.5 MHz and 20 MHz down from 13.49 mV to 0.91 mV rms. Write
+  down what sits in each receptacle, and look again before each run.
+
+### Probe points and the trigger probe
+
+- In DC, the probe's trace falls toward 0 V partway through each capture, and its average reads far
+  below T.VCC's 3 V: the tip may sit on TXD, the chip's serial output. That happened three times in
+  one morning on our fourth board. Our three checks, 64 captures each in DC while the chip answered
+  the attempt "0", averaged 1.17 V to 1.21 V: each capture sat near 3 V until 5.6 µs to 7.2 µs
+  after the trigger and then fell toward 0 V, when we think the chip began to send its answer.
+  Before the answer, TXD sat near the supply's voltage, so we think a reading taken while the chip
+  waits, as in "The probes", would not show it. Look at where the tip sits before each run.
+- The probe reads T.VCC lower than the multimeter does, and its reading moves: the probe's hook may
+  make a poor contact. On our fourth board the probe read 2.40 V to 2.90 V at the T.VCC test point
+  in six checks, between which we also pushed the parts home; at one of them it read 2.82 V while
+  the multimeter read 3.026 V there. With the hook on JP2's pin 2, the chip's end of R1 and
+  so the same point of the circuit, the probe read 3.024 V, and we measured there from then on.
+  Compare the probe's DC reading with the multimeter's ("The probes" says how to take both), and if
+  they differ, hook the probe again or move it to the other point.
+- spa.py says there is no trigger, or stops with `at the end of the search`: the trigger probe's
+  hook, ground clip or BNC may have moved. Each capture is timed from the trigger probe's edge, and
+  spa.py slides a capture only 8 samples, 16 ns, each way to line it up ("Lining up the captures").
+  A capture that matches best at the end of that search is taken again, up to twice, with `again` at
+  the end of the line, and spa.py stops when the third try fails too. On our fourth board the
+  oscilloscope once got no trigger at all until we set the trigger probe again. In two other tries
+  we took 64 captures of the attempt "0" first: a check of ours put 39 and 40 of them more than 8
+  samples from the others, up to 28 samples away in the first and 60 or more in the second, and
+  spa.py, run right after, stopped within 10 s with
+  `a capture matches the template best -8 samples away, at the end of the search`. One of those runs
+  printed `alignment: the captures moved up to 12.15 ns, with a standard deviation of 8.40 ns` as it
+  stopped; the same command, with the trigger probe set again, printed 2.08 ns and 0.58 ns and found
+  the password with 271 captures. Another time, right after we set the trigger probe again, three
+  checks of ours found 8, 10 and 15 of 64 captures more than 8 samples away, up to 18: hooking the
+  trigger probe again and checking its ground clip, its 1X switch and its BNC did not cure that, and
+  tightening everything again did.
+
+### More captures through the 10X probe
+
+- Without `--low-pass`, spa.py and cpa.py through the 10X probe need far more captures than in an
+  earlier run: the loop of the long ground clip picks up FM radio, and how much it picks up changes
+  with how the lead lies ("Less noise: a ground spring or a coax cable"). On our second board, the
+  LED off and nothing at C6, with the long clip as it first lay on the GND test point next to the
+  RST button, three sets of 64 captures carried medians of 6.8 mV to 11.3 mV rms in the FM band,
+  80 MHz to 110 MHz. Without the option spa.py took 2,271 to 4,579 captures and cpa.py 1,500 traces;
+  with it, 540 to 581 captures and 400 traces. With the clip's lead lying closer to the probe's
+  hook, which makes the loop smaller, the band read 2.0 mV and spa.py took 271 to 423 captures
+  either way. With the ground spring it read 1.0 mV, and all four runs took 271 captures, the fewest
+  spa.py takes. With the smaller loop and with the spring, cpa.py needed 300 traces both ways. Each
+  cpa.py count here is one run. Keep `--low-pass` in the lessons' commands, and keep the loop
+  small: the clip's lead close to the probe, or the ground spring.
+- Through the 10X probe, spa.py needs more captures with a 10 Ω shunt than with the kit's 51 Ω. At
+  3.3 V, with the probe and no amplifier, keep the 51 Ω ("The shunt's size"); at 5 V, for the 0.5 V
+  rule, use 4.7 Ω on the Notduino, a shunt we have not tried, with about three quarters of the 10
+  Ω's signal by our model ("What changes"). On our fourth board, with the same chip and probe point,
+  ten runs each of the lesson's `spa.py --probe --low-pass`, all ten with 10 Ω in the morning and
+  all ten with 51 Ω that afternoon, took 271 to 1,201 captures with a plug-in 10 Ω shunt, median
+  714, and 271 to 579 with a plug-in 51 Ω, six of the ten at 271, the LED off. With the LED blinking
+  at 100 kHz they took 846 to 1,386 with 10 Ω, median 1,121, and 271 to 579 with 51 Ω, five of the
+  ten at 271.
+
+### Cables, the terminator and the amplifier
+
+- spa.py through the coax cable from X1 climbs to a large M, and an `auto offset` line ends with a
+  warning that the traces span only a few codes: check the jumper on JP2's pins 2 and 4 ("Less
+  noise: a ground spring or a coax cable"). On our second board we took the jumper off on purpose.
+  spa.py warned `the traces span only 3 codes`, printed `at the end of the search` 35 times, each
+  followed by `again`, and had found six of the seven characters at M = 16 when we stopped it after
+  10 minutes. With the jumper on, four runs took 271 captures each, M = 1 at every position. Put the
+  jumper on with the serial adapter unplugged, never across the row next to R1 ("Build the board").
+- Through the coax cable from X1, channel 1 shows almost nothing, though the chip answers and the
+  trigger fires: if the jumper of the item above is on, suspect the cable first. At 16 MHz on our
+  fourth board, which needs no jumper, our 64 captures of "0" spanned a median of 2 mV from lowest
+  to highest, one step of the oscilloscope's codes at 0.05 V a division, twice in a row. The SMA to
+  BNC cable had broken at a connector; another one of the same kind gave 238 mV.
+- Through the pickup and its amplifier, channel 1 shows almost nothing: check the amplifier's USB-C.
+  On our fourth board at 8 MHz, with the 10 dB attenuator between the transformer's SMA and the
+  amplifier, we left the amplifier's USB-C out for two tries in a row: in the second, 64 captures
+  spanned a median of 4 mV at 0.05 V a division, where with the amplifier powered they spanned 708
+  mV at 0.1 V a division. Plug the USB-C in last, once its input and output are screwed on ("Wire
+  it").
+- Check what sits on channel 1's input each time you change the setup: the pickup takes the 50 Ω
+  terminator, with its amplifier ("The amplifier and the 50 Ω load") and without it ("The pickup
+  with no amplifier"), and so does the CW502 ("NewAE's CW502 amplifier"); the 10X probe, the coax
+  cable from X1 and the CW501 take none ("The probes", "Less noise: a ground spring or a coax
+  cable", "The CW501 and its supply"). We once set the CW501's null with the terminator still on
+  channel 1, and taking it off lit a green LED again ("Set its null"). Before the terminator goes on
+  or off, unplug the amplifier's USB-C ("Wire it") or the CW503 that powers the CW502.
+
+### USB, supplies and the other devices
+
+- A run stops halfway with an error after something on the bench moved or lost power: keep your
+  hands off the bench while a run goes on, and tape the cables down ("Good habits"). Once a USB hub
+  dropped off the PC during a run of cpa.py, with the serial adapter and the Bus Pirate 6 on it,
+  while one of us was moving the table; we did not prove that the move caused it. cpa.py printed
+  `LinkError: read: USBError: [Errno 32] Pipe error`, opened the oscilloscope again, then stopped at
+  the next write to the serial port, asking `is the serial adapter still plugged in?`. Switching the
+  oscilloscope off and on during a run stopped spa.py with `the scope stopped answering`, and
+  unhooking the probes during a run stopped it with
+  `a capture is flat in samples 2000 to 3000, where the captures line up`. After anything moves,
+  check that every USB device is back and T.VCC reads 3.0 V or more (3.8 V or more at 16 MHz),
+  then start the run again.
+- A program cannot open the serial port after you changed the setup: the serial adapter may not be
+  back on the PC. On our second board, after we unplugged the adapter to put the coax cable on,
+  Windows no longer listed its port, and opening the port failed with
+  `The system cannot find the file specified.` until we seated its USB plug again. Look for the port
+  in Device Manager, as "Load the firmware" says.
+- At 5 V, JP4 pin 2, T.VCC and the shunt read lower than before: check the USB hub's own supply. At
+  16 MHz and 5 V on our fourth board, the serial adapter's hub ran without its own supply, and
+  the multimeter showed it: JP4 pin 2 read 5.02 V where it had read 5.2 V, T.VCC 4.52 V against
+  4.68 V, and the 10 Ω shunt 75.1 mV against 82 mV, so the chip drew 8 % less. With the hub's
+  supply plugged back in, all three read as before. Both ways, spa.py found the password and cpa.py
+  the key in all four runs of each. Take the readings of "Check the supply and the clock" before
+  each run at 5 V.
+- The Bus Pirate 6 gives no answer, or its port does not open: wait and try again. Ours once gave no
+  answer to a command while Windows still listed it, and answered the same command a minute later.
+  Another time its port failed to open with `A device attached to the system is not functioning.`,
+  and opened 2 s later. We have not found why.
+- avrdude stops with `Error: unable to write flash (rc = -1)` while the LED blinks: stop the LED
+  first, with `g` on the Bus Pirate 6 ("Set the LED blinking"). On two days, on our fourth board,
+  with the LED blinking at 100 kHz, avrdude failed two tries in a row, and three of the four tries
+  printed the same lines as with R1's place empty, above. Both times the same command then loaded
+  the firmware at the first try: on the first day once we had stopped the LED, with nothing else
+  changed, and on the second once the Bus Pirate 6 had lost its settings, which stopped the LED. We
+  have not found why.
+
+## Prior work, and what rfsnitch adds
+
+A transformer on a chip's supply is not our idea. Kocher and his colleagues already list a resistor
+or a current probe in series with a device's power line as ways to measure its power [9]. The works
+below are the closest to ours that we know of, each as its own source describes it. Tell us in an
+issue what is missing.
+
+### Current probes on the supply
+
+A current probe such as Tektronix's CT-1 is a current transformer: the wire whose current it
+measures goes through its core, and it passes only changes, from 25 kHz to 1 GHz [41]. Researchers
+measured an FPGA's power with one in 2009 [42]. An FPGA is a chip whose logic circuits are set by a
+file loaded into it. A study of 2021 compared the CT-1 with a 2 Ω resistor on an FPGA and on a
+microcontroller: the CT-1 did better on the FPGA, and both did well on the microcontroller at the
+clock speeds tried [43]. Remote CPA labs for university students started to use one in 2020 [44].
+
+Riscure sold a current probe for side-channel work by 2011 [45]. It goes into a cut in the supply
+line: below 200 kHz a 60 mΩ path carries the current, above it a built-in CT-1 picks up the changes,
+and a separate 25 dB amplifier follows. Its circuit diagram shows that path as a coil, and across it
+a capacitor in series with a transformer's primary [45], as in our pickup. Keysight sells it today
+as the DS1201A [46].
+
+### A transformer across a shunt
+
+Mathieu Stephan's board of 2023 is the closest to ours [47], [48]. A 10 Ω trimmer in the supply line
+carries the steady current, and a 10 nF capacitor in series with the primary of a Mini-Circuits
+transformer sits across it, as our 100 nF and T1-1T-X65+ sit across our 10 Ω shunt. His transformer
+has an impedance ratio of 1:8, so with 50 Ω on its secondary its primary behaves like 6.25 Ω [47].
+Two RF amplifiers on the same board, fed by a battery, follow it. He presented it with Roman
+Korkikian at hardwear.io in 2023 [49]. In CPA on the AES hardware of an ESP32 chip, they compared
+the board with a current probe and a differential probe, and argued that low noise amplifiers with
+enough gain let a cheap second-hand oscilloscope do the job [49]. The board's design files are
+open, under the MIT license [48].
+
+### Cheap power analysis, and teaching it
+
+Colin O'Flynn's "Power Analysis for Cheapskates" (2012) puts a shunt in an ATmega328P's supply and
+shows how to build a differential probe for about $20 [50]. His book with Jasper van Woudenberg has
+five chapters on power analysis, among them a bench lab for SPA and one for DPA [13]. At 26C3, the
+26th Chaos Communication Congress, in 2009, hunz showed DPA on AES in an AVR with a digital storage
+oscilloscope, and his attack used correlation, as our CPA lesson does [51]. The ScaCheapier
+workshop at 35C3 in 2018 showed how to break AES with about 5 euro of equipment and a laptop [52].
+
+NewAE's SCA101 course teaches power analysis step by step, in Jupyter notebooks that run with
+ChipWhisperer hardware or with power traces recorded beforehand. Two of its labs attack a password
+check [2] and AES firmware [3], as our two lessons do.
+
+### What rfsnitch adds
+
+rfsnitch is a course that starts from scratch, for people new to electronics, built around an RF
+transformer pickup you can buy and solder yourself: a T1-1T-X65+ and a capacitor across a shunt,
+read on a bench oscilloscope with or without an amplifier module. We measured the pickup on our
+boards next to a 10X probe, a coax cable, a capacitor alone and NewAE's CW501, and through NewAE's
+CW502 amplifier in place of the module, with our own firmware and Python under the MIT license. We
+know of no other public course that teaches SPA and CPA step by step through an RF transformer
+across a supply shunt; if you know of one, tell us.
+
+We have not compared our pickup with a CT-1, Riscure's probe or Stephan's board. Our benches join
+the board's ground to the oscilloscope's ("The oscilloscope's ground"), so we claim no isolation.
+Our target is an 8-bit AVR running AES with no countermeasure against CPA, and a password check
+that stops at the first wrong character and answers every attempt we send, with no limit or delay.
+Our firmware raises a trigger pin for the oscilloscope.
+
+### Our talk at 40C3
+
+We present rfsnitch at 40C3, the 40th Chaos Communication Congress, in Hamburg on 28 December 2026:
+"Breaking AES for the Price of a Kebab: DIY Side-Channel Power Analysis Without a ChipWhisperer"
+[53]. The kebab is what the pickup's parts cost, a transformer and a capacitor; the oscilloscope,
+its probes, the amplifier, the target board and the rest of the bench cost extra. "Without a
+ChipWhisperer" means without NewAE's capture hardware: our target board is theirs, and so are the
+CW501, the CW502 and their CW503 supply ("A differential probe: NewAE's CW501", "NewAE's CW502
+amplifier"). The talk follows this README, the 10X probe first, then the pickup.
 
 ## To do: real targets
 
-Cheap boards from the internet make good targets to practise on, and they are closer to what a real
-attack meets: their chips were not built to be measured. Each needs a few changes first. We will
+Cheap boards from the internet make good targets to practice on, and they are closer to what a real
+attack meets: they were not built to be measured. Each needs a few changes first. We will
 add them here one at a time, with what we changed and what came out.
 
 ### The usual changes
@@ -3341,17 +4034,19 @@ add them here one at a time, with what we changed and what came out.
 - A kit of C0G capacitors, from a few pF to some nF.
 - Thin film resistors for shunts, in several values such as 10 Ω, 22 Ω and 51 Ω ("Parts that are
   not ideal" says why thin film).
-- Thin enamelled copper wire, to join lifted pins and to bridge a cut track. Its coat insulates it:
+- Thin enameled copper wire, to join lifted pins and to bridge a cut track. Its coat insulates it:
   take the coat off the ends before you solder them, by scraping, or with the iron if its coat is a
   kind that melts.
 - Polyimide tape, also sold as Kapton, to cover the pad under a lifted pin. A pad is the patch of
   copper that a pin is soldered to.
-- Copper tape, to make a GND point near the chip: solder it to a GND pad and check it as "Probes on
-  a board you did not build" checks a GND point.
+- Copper tape, to make a GND point near the chip: stick it next to a GND pad, touching no other
+  metal, since the glue of some copper tapes conducts and would join that metal to GND. Then solder
+  it to that pad and check it as "Probes on a board you did not build" checks a GND point.
 - Solder, flux, which helps the solder flow, isopropyl alcohol to clean the flux off, a fine
   soldering tip, desoldering braid to take solder off, and a needle or a scalpel blade to lift pins
   and cut tracks.
-- A microscope or a strong magnifier: the pins of the TQFP-32 chip below are 0.8 mm apart [8].
+- A microscope or a strong magnifier: the chip below comes in a TQFP-32, a small square package
+  with its 32 pins 0.8 mm apart [8].
 - A multimeter with a capacitance range, to check the capacitors you add.
 - Alligator clips for the multimeter's leads, so that a lead holds a point on its own.
 
@@ -3370,21 +4065,21 @@ the points, so only the measurement is left, after its own checks.
 With the board's USB cable unplugged:
 
 - Find a GND point near the chip, not on the chip's pins. The chip's data sheet gives its GND pins:
-  on the UNO clone's TQFP-32, pins 3, 5 and 21, counted as its section shows [8]. With the
-  multimeter on its ohms range, a test point, a pad or a header pin that reads under 1 Ω to one of
-  them, and still does after a few seconds, is GND. If the ground clip cannot hold it, solder a
-  short wire to it. Every clip you put on it must touch nothing else, no pin of the chip and no
-  other pad [11].
+  on the UNO clone's TQFP-32, pins 3, 5 and 21, counted as "An Arduino UNO clone with the ATmega328P
+  in TQFP-32" shows [8]. With the multimeter on its ohms range, a test point, a pad or a header pin
+  that reads under 1 Ω to one of them, and still does after a few seconds, is GND. If the ground
+  clip cannot hold it, solder a short wire to it. Every clip you put on it must touch nothing else,
+  no pin of the chip and no other pad [12].
 - Give the probe something to hook at each pin you will measure. Never hold a probe's tip, or a
   multimeter's, on a chip's pin while the board runs: the TQFP-32's pins are 0.8 mm apart [8], and a
   tip that slips touches two of them, a short that can damage the board, and a spark there can
-  damage the tip [12]. Solder a short piece of the enamelled wire, its coat off at both ends, to the
+  damage the tip [13]. Solder a short piece of the enameled wire, its coat off at both ends, to the
   pin, bend its free end into a small loop for the hook, clear of every other pin and pad, and tape
   the wire down next to the chip so that the probe does not pull on the pin. Or solder it to a test
   point or a pad that reads under 1 Ω to the pin.
 - Look at each joint under the magnifier: no solder may join it to the next pin, and if it does,
   take the solder off with desoldering braid and the iron. Then check with the ohms range that each
-  wire reads under 1 Ω to its pin, and not a few ohms to GND.
+  wire reads under 1 Ω to its pin, and not close to 0 Ω to GND.
 
 ![A probe tip slipping between two pins, and a wire soldered to the pin](docs/img/habit_slip.png)
 
@@ -3413,15 +4108,24 @@ says: each ground clip on your GND point first, then each tip.
 Many UNO clones carry the ATmega328P in a small square package with 32 pins, a TQFP-32, in place of
 the long 28-pin one of the Notduino, and run it at 5 V and 16 MHz, as "At 16 MHz and 5 V, as on an
 Arduino UNO" does. Ours came from AliExpress, with a CH340 as its USB-serial chip. If the PC shows
-no port for it, install the driver of that chip's maker, as "What to install on Windows" says for
-the serial adapter.
+no port for it, install the driver of that chip's maker, as "What to install" says for the serial
+adapter.
 
-Read the chip's marking first: it must say ATMEGA328P (ATmega328P-AU is the one in TQFP-32 [8]).
-With another chip, such as an ATmega328PB or an LGT8F328P, stop: its pins may do other things, and
-nothing here covers them.
+Read the chip's marking first: it must say ATMEGA328P (the data sheet lists the ATmega328P-AU and
+the ATmega328P-AN in TQFP-32 [8]). With another chip, such as an ATmega328PB or an LGT8F328P, stop:
+its pins may do other things, and nothing here covers them.
+
+Load the firmware before you change anything, so that a fault found after the change points to the
+change. Plug the UNO into the PC, and its bootloader should take the 16 MHz builds over its USB at
+115200 ("Load the firmware"). Ours had lost its bootloader, and the USBasp on the UNO's ISP header,
+marked ICSP, wrote optiboot back, as "A new chip" says; we left the UNO's USB plugged in. If you do
+the same, open the USBasp's Power target jumper first, so that only the UNO's USB feeds the board.
+On a USBasp with a jumper for 3.3 V and 5 V in its place, set that one to 5 V and unplug the UNO's
+USB until the USBasp is off the board. Check that the chip answers, as "Check the chip" says, then
+unplug the UNO.
 
 The pins that matter, from the data sheet's 32-pin TQFP seen from the top, pin 1 at the dot and the
-others counted counter-clockwise [8]:
+others counted counterclockwise [8]:
 
 | Pin | What it is | What to do with it |
 |---|---|---|
@@ -3433,8 +4137,8 @@ others counted counter-clockwise [8]:
 
 Both VCC pins must come off: they feed the same chip, so one left on the board's 5 V would feed it
 around the shunt. Work with the UNO unplugged, and keep it unplugged until the checks below pass:
-with its VCC pins open, the chip would get 5 V on AVCC and on its RX pin and nothing on VCC,
-against the data sheet's rule that no pin but RESET goes above VCC plus 0.5 V [8].
+with its VCC pins open, VCC would lose its feed while AVCC and the RX pin still get 5 V, against
+the data sheet's rule that no pin but RESET goes above VCC plus 0.5 V [8].
 
 1. Check the count: with the multimeter, pins 4 and 6 read under 1 Ω to the 5 V pin of the board's
    header, and pins 3 and 5 under 1 Ω to a GND pin. Counted the wrong way round, the fourth and
@@ -3442,51 +4146,56 @@ against the data sheet's rule that no pin but RESET goes above VCC plus 0.5 V [8
 2. Lift pins 4 and 6 off their pads, one at a time: heat the joint with a fine tip and lift the pin
    just clear of its pad, with a needle or a blade slid under it.
 3. Cover the two pads with polyimide tape, so that the lifted pins cannot touch them again.
-4. Join pins 4 and 6 with a short piece of enamelled wire, arched over pin 5 without touching it:
+4. Join pins 4 and 6 with a short piece of enameled wire, arched over pin 5 without touching it:
    pin 5 is GND, and a short there would put the whole 5 V across the shunt.
-5. Solder a 10 Ω shunt from that wire to the board's 5 V, at a point away from the chip, such as
-   the 5 V pin of the header, and the pickup across the shunt. Away from the chip, solder cannot
-   reach the lifted pins or the GND pin beside them. Use no bigger shunt at 5 V: with 51 Ω the shunt
-   would take AVCC past its 0.3 V limit ("At 16 MHz and 5 V, as on an Arduino UNO"). Ours sit on a
-   small board of their own.
+5. Solder a 10 Ω shunt from that wire to the board's 5 V, at a point away from the chip, such as the
+   5 V pin of the header, and the pickup across the shunt. Away from the chip, solder cannot reach
+   the lifted pins or the GND pin beside them. The 4.7 Ω of "What changes" is for the Notduino: on
+   our fourth board at 5 V, the 10 Ω shunt left T.VCC 0.52 V below JP4 pin 2, 0.44 V of it across R5
+   and the contacts. The UNO has no such resistor before VCC: in step 1, pins 4 and 6 read under 1 Ω
+   to the 5 V pin. We have not tried 22 Ω on the UNO, and 51 Ω would take AVCC past its 0.3 V limit:
+   on our fourth board, at 16 MHz and 5 V, the 51 Ω shunt took 371.4 mV ("Check the supply and the
+   clock"). Ours sit on a small board of their own. Stick that board to the UNO with hot glue or
+   double-sided foam tape, and let the amplifier and its cables rest on the table, so that nothing
+   pulls on the lifted pins.
 6. Leave AVCC, pin 18, on the 5 V, and the board's capacitors where they are: they are on the
    supply's side of the shunt now.
 
 Before you plug it in, with the multimeter and the UNO unplugged:
 
 - The wire on pins 4 and 6 to the 5 V pin: the shunt's value, and nothing lower.
-- The wire to GND: not a few ohms. A few ohms means a bridge, solder that joins two pins, or the
-  wire touching pin 5.
+- Pin 4, then pin 6, to the end of the wire that meets the shunt, a lead's tip on the pin between
+  its joint and the chip: under 1 Ω. A joint can look good and still be open if the wire kept its
+  coat.
+- The wire to GND: not close to 0 Ω. Close to 0 Ω means a bridge, solder that joins two pins, or
+  the wire touching pin 5.
 - AVCC, pin 18, to the 5 V pin: under 1 Ω.
-- Pins 3 to 7: look at them under the magnifier, with no bridge between neighbours.
+- The shell of the transformer's SMA connector to each end of the shunt: not close to 0 Ω. The
+  shell becomes the oscilloscope's ground, so a reading near 0 Ω is a short circuit ("Our pickup").
+- Pins 3 to 7: look at them under the magnifier, with no bridge between neighbors.
 
-Then plug it in and load the firmware: the UNO's bootloader takes the 16 MHz builds over its USB at
-115200 ("Load the firmware"). Ours had lost its bootloader, and the USBasp on the UNO's ISP header,
-marked ICSP, wrote optiboot back, as "A new chip" says; we left the UNO's USB plugged in. If you do
-the same, open the USBasp's Power target jumper first, so that only the UNO's USB feeds the board.
-With the firmware running, measure in DC at the end of the wire that meets the shunt, away from the
-chip: to GND it must read 3.8 V or more and no more than 0.5 V below the 5 V pin, and the shunt
-under 0.3 V ("Check the supply and the clock"). Across the 10 Ω shunt, expect tens of millivolts:
-our third board's chip took 5.2 mA at 16 MHz with 3.98 V on its VCC. If it reads under 1 mV, unplug
-it: the wire is open, or the chip does not run. Unplug the UNO. If the header has sockets, push a
-short piece of solid wire into A0 and another into a GND socket, for the hook and the clips to hold.
-Then measure as "Probes on a board you did not build" says, unplug the UNO again, and put the
-trigger probe's ground clip on GND, then its tip on A0, which is PC0.
+Then plug it in. With the firmware running, measure in DC at the end of the wire that meets the
+shunt, away from the chip: to GND it must read 3.8 V or more and no more than 0.5 V below the 5 V
+pin, and the shunt under 0.3 V ("Check the supply and the clock"). Across the 10 Ω shunt, expect
+tens of millivolts: on our fourth board, at 16 MHz and 5 V, it read 81.9 mV, so the chip took
+8.2 mA, with 4.68 V on its VCC. Unplug the UNO. If a reading is off, find out why before you go
+on: under 1 mV across the shunt, the wire is open or the chip does not run. If the header has
+sockets, push a short piece of solid wire into A0 and another into a GND socket, for the hook and
+the clips to hold. Then measure as "Probes on a board you did not build" says, unplug the UNO
+again, and put the trigger probe's ground clip on GND, then its tip on A0, which is PC0.
 
-We have done this once, with an earlier version of our programs and firmware, through the pickup and
-the amplifier: the CPA found the key from 300 captures, and the SPA the password in 36 s at M = 1.
-The same day they also found a key and a 12-character password that we had drawn at random and
-nobody had seen. Next on this board: the same attacks with this repository's spa.py and cpa.py.
+We have not run spa.py and cpa.py on our UNO clone. The closest case where we ran them is our
+fourth board at 16 MHz and 5 V ("At 16 MHz and 5 V, as on an Arduino UNO").
 
 ## References
 
 1. NewAE Technology, "CW304 Notduino Target", ChipWhisperer documentation.
    https://chipwhisperer.readthedocs.io/en/latest/Targets/CW304%20Notduino%20Target.html
-2. NewAE Technology, "SCA101 Part 2, Topic 1, Lab B: Power Analysis for Password Bypass",
-   chipwhisperer-jupyter.
+2. NewAE Technology, "Part 2, Topic 1, Lab B: Power Analysis for Password Bypass (MAIN)",
+   SCA101 course, chipwhisperer-jupyter.
    https://github.com/newaetech/chipwhisperer-jupyter/blob/main/courses/sca101/Lab%202_1B%20-%20Power%20Analysis%20for%20Password%20Bypass%20(MAIN).ipynb
-3. NewAE Technology, "SCA101 Part 4, Topic 2: CPA on Firmware Implementation of AES",
-   chipwhisperer-jupyter.
+3. NewAE Technology, "Part 4, Topic 2: CPA on Firmware Implementation of AES",
+   SCA101 course, chipwhisperer-jupyter.
    https://github.com/newaetech/chipwhisperer-jupyter/blob/main/courses/sca101/Lab%204_2%20-%20CPA%20on%20Firmware%20Implementation%20of%20AES%20(MAIN).ipynb
 4. NewAE Technology, ChipWhisperer, software/chipwhisperer/analyzer/cpa.py: _pge() and
    _calc_sort_and_rank().
@@ -3500,39 +4209,48 @@ nobody had seen. Next on this board: the same attacks with this repository's spa
    Cryptographic Hardware and Embedded Systems, CHES 2004, LNCS 3156, Springer, 2004,
    pp. 16-29. https://doi.org/10.1007/978-3-540-28632-5_2
 8. Microchip, "ATmega48A/PA/88A/PA/168A/PA/328/P Data Sheet", DS40002061B, 2020: the overview, the
-   pinouts and pin descriptions, the crystal oscillator, the fuse bits, the absolute maximum
-   ratings, the speed grades, the brown-out levels, the ADC's supply, the instruction set
-   summary, the ordering information and the package drawings.
+   pinouts and pin descriptions, the crystal oscillator, the I/O pins' protection diodes, the fuse
+   bits, the absolute maximum ratings, the speed grades, the brown-out levels, the ADC's supply, the
+   typical supply current, the instruction set summary, the ordering information and the package
+   drawings.
    https://www.microchip.com/en-us/product/ATmega328P
 9. P. Kocher, J. Jaffe, B. Jun, P. Rohatgi, "Introduction to differential power analysis",
    Journal of Cryptographic Engineering 1(1), 2011, pp. 5-27, open access, section 2.
    https://doi.org/10.1007/s13389-011-0006-y (a copy is in [stuff/](stuff/))
-10. Siglent, "SDS1000X-E & SDS1000X-U Digital Oscilloscope User Manual", UM0101E-E05A, July 2020:
+10. Siglent, SDS1000X-E series digital oscilloscopes, and "Digital Oscilloscopes Programming
+    Guide", EN02E: the commands our programs send, and pages 248 and 249 (how codes become volts).
+    https://www.siglent.com/int/products-overview/sds1000x-e/ and
+    https://oss.siglent.com/English_content/Document/Oscilloscope/SDS1000%20Series%26SDS2000X%26SDS2000X-E_ProgrammingGuide_EN02E.pdf
+11. Siglent, "SDS1000X-E & SDS1000X-U Digital Oscilloscope User Manual", UM0101E-E05A, July 2020:
     page III (the protective earth), page IX (the power cord and the front panel terminals), pages 6
     to 8 (compensating a probe, its ground clip on the ground terminal before its tip goes on the
-    output), page 24 (the frequency counter), page 126 (Math, addition or subtraction) and page 155
-    (the screen's grid of 14 by 8 divisions).
+    output), page 24 (the frequency counter), page 60 (the trigger sources), page 126 (Math,
+    addition or subtraction), page 155 (the screen's grid of 14 by 8 divisions) and page 192 (the
+    LAN settings).
     https://www.siglent.com/wp-content/uploads/2024/08/SDS1000X-ESDS1000X-U_UserManual_UM0101E-E05A.pdf
-11. Tektronix, "ABCs of Probes", primer 60W-6053-8, 2004: pages 15 and 16 (differential
+12. Tektronix, "ABCs of Probes", primer 60W-6053-8, 2004: pages 15 and 16 (differential
     measurements), 19 and 20 (floating measurements, floating the oscilloscope) and 44 and 45
     (safety).
-12. J. van Woudenberg, C. O'Flynn, "The Hardware Hacking Handbook: Breaking Embedded Security with
-    Hardware Attacks", No Starch Press, November 2021: chapter 2 (Digital Oscilloscope).
+13. J. van Woudenberg, C. O'Flynn, "The Hardware Hacking Handbook: Breaking Embedded Security with
+    Hardware Attacks", No Starch Press, November 2021: chapter 2 (Digital Oscilloscope) and
+    chapters 8 to 12 (power analysis).
     https://nostarch.com/hardwarehacking
-13. T. Fischl, USBasp, and its Readme.
+14. T. Fischl, USBasp, and its Readme.
     https://www.fischl.de/usbasp/ and https://www.fischl.de/usbasp/Readme.txt
-14. Siglent, SDS1000X-E series digital oscilloscopes.
-    https://www.siglent.com/int/products-overview/sds1000x-e/
-15. AVRDUDE. https://github.com/avrdudes/avrdude
+15. AVRDUDE, and its manual for version 8.1: section A.1.4.2, "Linux USB Permissions".
+    https://github.com/avrdudes/avrdude and https://avrdudes.github.io/avrdude/8.1/avrdude_34.html
 16. Zadig. https://zadig.akeo.ie/
 17. GCC (avr-gcc) and AVR-LibC. https://gcc.gnu.org/ and https://github.com/avrdudes/avr-libc
 18. FTDI, "VCP Drivers". https://ftdichip.com/drivers/vcp-drivers/
 19. Arduino, ArduinoCore-avr, release 1.8.8: bootloaders/optiboot/optiboot_atmega328.hex
-    (optiboot, under the GNU General Public License).
+    (optiboot, under the GNU General Public License), and the Makefile in the same folder, whose
+    lines 219 to 222 set 16 MHz and 115200 baud for it.
     https://github.com/arduino/ArduinoCore-avr/blob/1.8.8/bootloaders/optiboot/optiboot_atmega328.hex
-20. Siglent, "SIGLENT Series Probe" data sheet: the PP215 on page 2. A copy at a distributor:
+20. Siglent, "SIGLENT Probe Data Sheet", EN02C, and an older edition, "SIGLENT Series Probe", which
+    also gives the 1X bandwidth, in a copy at a distributor: the PP215 on the second page of each.
+    https://oss.siglent.com/English_content/Document/Oscilloscope/Probe_DataSheet_EN02C.pdf and
     https://www.welectron.com/mediafiles/datasheets/siglent/Siglent_Probe_Datasheet-Web.pdf
-21. NewAE Technology, "Capture" overview, ChipWhisperer documentation.
+21. NewAE Technology, "Overview and Comparison", Capture, ChipWhisperer documentation.
     https://chipwhisperer.readthedocs.io/en/latest/Capture/overview.html
 22. National Institute of Standards and Technology, "Advanced Encryption Standard (AES)", FIPS
     197-upd1, 2001, updated May 9, 2023. https://doi.org/10.6028/NIST.FIPS.197-upd1 (a copy is
@@ -3552,7 +4270,7 @@ nobody had seen. Next on this board: the same attacks with this repository's spa
     Key Recovery Attacks", Advances in Cryptology, EUROCRYPT 2009, LNCS 5479, Springer, 2009,
     pp. 443-461, section 3.1. https://doi.org/10.1007/978-3-642-01001-9_26 (extended version:
     https://eprint.iacr.org/2006/139)
-28. Bus Pirate, "Hardware Design, 6 REV 2" and the command reference.
+28. Bus Pirate, "Hardware Design (6 REV 2)" and the command reference.
     https://docs.buspirate.com/docs/hardware/bp6rev2/hardware/ and
     https://docs.buspirate.com/docs/command-reference/
 29. Mill-Max, catalog page 165: pin receptacles for 0.015 in to 0.025 in pins, series 0132.
@@ -3572,15 +4290,63 @@ nobody had seen. Next on this board: the same attacks with this repository's spa
     https://www.murata.com/en-us/support/faqs/capacitor/ceramiccapacitor/char/0017
 35. Panasonic Industry, "Thin Film vs. Thick Film Resistors: An Engineer's Complete Guide", 2026.
     https://industrial.panasonic.com/sa/ds/ss/technical/b29
-36. NewAE Technology, "Simple Differential Probe" (NAE-DIFFPROBE), product datasheet NAE-HPROBE-15,
+36. NewAE Technology, "CW502 Low Noise Amplifier", ChipWhisperer documentation: its power, typical
+    performance and schematic.
+    https://chipwhisperer.readthedocs.io/en/latest/Tools/CW502%20Low%20Noise%20Amplifier.html
+37. NXP Semiconductors, "BGA2801 MMIC wideband amplifier", product data sheet, Rev. 5, 13 July
+    2015: table 4 (limiting values) and table 9 (input power at 1 dB gain compression), in a copy
+    archived in 2025.
+    https://web.archive.org/web/20251012163939/https://www.nxp.com/docs/en/data-sheet/BGA2801.pdf
+38. NewAE Technology, "Simple Differential Probe" (NAE-DIFFPROBE), product datasheet NAE-HPROBE-15,
     last updated 2018-02-13: pages 1 and 2 (its features, usage and power), page 3 (its schematic)
     and page 4 (its typical bandwidth).
     https://media.newae.com/datasheets/NAE-DIFFPROBE_datasheet.pdf
-37. NewAE Technology, "CW503 Probe Power Supply", ChipWhisperer documentation.
+39. NewAE Technology, "CW503 Probe Power Supply", ChipWhisperer documentation.
     https://chipwhisperer.readthedocs.io/en/latest/Tools/CW503%20Probe%20Power%20Supply.html
-38. Analog Devices, "AD8129/AD8130 Low Cost 270 MHz Differential Receiver Amplifiers", data sheet,
-    Rev. C: pages 4, 6 and 8 (the input bias current) and table 4 (the absolute maximum ratings).
+40. Analog Devices, "AD8129/AD8130 Low Cost 270 MHz Differential Receiver Amplifiers", data sheet,
+    Rev. C: pages 3, 5 and 7 (the differential operating range), pages 4, 6 and 8 (the input bias
+    current) and table 4 (the absolute maximum ratings).
     https://www.analog.com/media/en/technical-documentation/data-sheets/AD8129_8130.pdf
+41. Tektronix, "CT-1 and CT-2 Current Transformer Instructions", 070-7957-02: pages 2, 6 and 9.
+    https://download.tek.com/manual/070795702web.pdf
+42. R. Velegalati, J.-P. Kaps, "DPA Resistance for Light-Weight Implementations of Cryptographic
+    Algorithms on FPGAs", Field Programmable Logic and Applications, FPL 2009, IEEE, 2009,
+    pp. 385-390, section 4.3. https://doi.org/10.1109/FPL.2009.5272260
+43. D. Bellizia, B. Udvarhelyi, F.-X. Standaert, "Towards a Better Understanding of Side-Channel
+    Analysis Measurements Setups", Smart Card Research and Advanced Applications, CARDIS 2021,
+    LNCS 13173, Springer, 2022, pp. 64-79, sections 3.2 to 4.
+    https://doi.org/10.1007/978-3-030-97348-3_4 (the authors' copy:
+    https://perso.uclouvain.be/fstandae/PUBLIS/269.pdf)
+44. A. Abdulgadir, J.-P. Kaps, A. Salman, "Enhancing Information Security Courses With a Remotely
+    Accessible Side-Channel Analysis Setup", Great Lakes Symposium on VLSI, GLSVLSI 2022, ACM,
+    2022, pp. 531-536, section 3. https://doi.org/10.1145/3526241.3530347 (the authors' copy:
+    https://cryptography.gmu.edu/download.php?docid=2676)
+45. Riscure, "Current Probe", Inspector data sheet, 2011: pages 2 to 4, in a copy archived in 2013.
+    https://web.archive.org/web/20130606041557/http://www.riscure.com/benzine/documents/CurrentProbe.pdf
+46. Keysight Technologies, "DS1201A Passive Current Probe", data sheet, 2024.
+    https://www.keysight.com/content/dam/keysight/en/doc/ungate/data-sheets/DS1201A-Passive-Current-Probe.pdf
+47. M. Stephan, "Using a Balun for Current-Based Side Channel Attacks", 31 October 2023.
+    https://www.limpkin.fr/index.php?post/2023/10/26/Using-a-1%3A8-Balun-for-Current-Based-Side-Channel-Attacks
+48. M. Stephan, side_channel_amplifier, design files, MIT license.
+    https://github.com/limpkin/side_channel_amplifier
+49. R. Korkikian, M. Stephan, "Understanding physics to break AES encryption with custom
+    side-channel hardware", hardwear.io Netherlands, 3 November 2023: slides 38, 49, 53, 56 and 57,
+    in a copy archived in 2024, and the video.
+    https://web.archive.org/web/20240519183508/https://www.hardwear.io/netherlands-2023/presentation/understanding-physic-to-break-aes-encryption-with-custom-side-channel-hardware.pdf and
+    https://www.youtube.com/watch?v=22qQDQXWq4E
+50. C. O'Flynn, "Power Analysis for Cheapskates", white paper, Black Hat Abu Dhabi 2012: pages 14 to
+    17 and 25.
+    https://media.blackhat.com/ad-12/O'Flynn/bh-ad-12-for-cheapskates-o'flynn-WP.pdf
+51. hunz, "Finding the key in the haystack: A practical guide to Differential Power Analysis", 26C3,
+    30 December 2009, and its slides: page 20.
+    https://fahrplan.events.ccc.de/congress/2009/Fahrplan/events/3631.en.html and
+    https://fahrplan.events.ccc.de/congress/2009/Fahrplan/attachments/1502_dpa_slides_26c3.pdf
+52. A. Spruyt, A. Milburn, "ScaCheapier: Power Side Channel Analysis on the cheapiest", workshop,
+    35C3, December 2018.
+    https://events.ccc.de/congress/2018/wiki/index.php/Session:ScaCheapier
+53. David Reguera Garcia aka Dreg, Clara Contreras Nevares aka Skayara, "Breaking AES for the Price
+    of a Kebab: DIY Side-Channel Power Analysis Without a ChipWhisperer", 40C3, 28 December 2026.
+    https://fahrplan.events.ccc.de/congress/2026/fahrplan/event/40c3-2800-breaking-aes-for-the-price-of-a-kebab-diy-side-channel-power-analysis-without-a-chipwhisperer/
 
 To read more:
 
@@ -3588,5 +4354,5 @@ To read more:
   Cards", Springer, 2007: chapter 5 for SPA, chapter 3 for the power models and chapter 6 for
   CPA. https://doi.org/10.1007/978-0-387-38162-6
 
-spa.py and cpa.py are built on NumPy, PyVISA and PyVISA-py, PyUSB, libusb, libusb-package and
+Our Python code is built on NumPy, PyVISA and PyVISA-py, PyUSB, libusb, libusb-package and
 pySerial.

@@ -34,7 +34,8 @@ spa.py and cpa.py.
 What spa.py and cpa.py need from a driver:
 
 - MATCH, so that open_scope() picks the driver for the scope's *IDN? reply, and USB_VIDS, so
-  that --scope auto asks the scope over USB.
+  that --scope auto asks the scope over USB. The udev rule that transports.py prints on Linux
+  (LINUX_USB) names only Siglent's vendor IDs: add your scope's there.
 - configure(settings) with SETTINGS, at the top of rfsnitch/spa.py and rfsnitch/cpa.py: one
   channel, DC at 1 Mohm, the 20 MHz bandwidth limit, a 1X probe, 14000 points and the trigger
   on the EXT input on a rising edge. spa.py takes 2 us/div and the record from 4 us before the
@@ -54,6 +55,10 @@ What spa.py and cpa.py need from a driver:
 - code_range(): the lowest and highest code, where a sample is clipped.
 - recover() and close(): Scope has them for the transports of transports.py.
 
+parasite_radio.py also calls arm(timeout=SECONDS) and reads self.sample_rate, the samples a
+second, which configure() sets. It asks for the settings of settings_for() in rfsnitch/radio.py,
+14,000,000 points among them, and sends the X-E's TRMD AUTO when it stops.
+
 What went wrong on the first scope, and is worth checking on yours (siglent_sdsxe.py):
 
 - The flag that says "captured" can come before the capture is ready to read. Read right after
@@ -68,7 +73,8 @@ What went wrong on the first scope, and is worth checking on yours (siglent_sdsx
 - A reply can round what the scope took (the X-E gives three significant digits).
 - The points of a trace can differ from the memory depth asked for: at 5 us/div the X-E gives
   17,500 points at 250 MSa/s for 14000. read() returns the points it got, and the attacks take
-  the number of points and the sample interval from each trace.
+  the number of points, the sample interval and the trigger's sample index from the first trace
+  of a run, and refuse a later trace with another number of points.
 - The sign of the trigger delay differs between makers: check where the trigger lands.
 - The codes can stop short of what their type holds (the X-E's at -125 and +124).
 """
@@ -93,9 +99,10 @@ class TemplateScope(Scope):
         the settings in self.settings and return them."""
         raise NotImplementedError
 
-    def arm(self):
+    def arm(self, timeout=2.0):
         """Clear the "captured" flag, arm one single capture, and return only once the scope is
-        armed: a trigger right after must be caught. CaptureError if it does not arm."""
+        armed: a trigger right after must be caught. CaptureError if it does not arm in
+        `timeout` seconds."""
         raise NotImplementedError
 
     def wait(self, timeout):

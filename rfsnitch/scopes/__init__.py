@@ -49,12 +49,18 @@ def driver_for(idn):
 
 def open_scope(spec, timeout=20.0):
     """Open `spec`, a VISA resource or 'auto', ask *IDN? and return the driver for it. 'auto'
-    takes the resource findscope.find_scope() finds and prints the link it took."""
+    takes the resource findscope.find_scope() finds and prints what did not answer on the way
+    and the link it took."""
     if spec.lower() == 'auto':
         from ..findscope import find_scope
         found = find_scope()
+        for t in found.tried:
+            print(f'tried: {t}', flush=True)
         print(found.line(), flush=True)
         spec = found.resource
+    else:                       # an address where nothing answers fails within 1.5 s
+        from ..findscope import check_lan
+        check_lan(spec)
     transport = open_transport(spec, timeout)
     try:
         idn = transport.query('*IDN?')

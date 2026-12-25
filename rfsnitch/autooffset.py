@@ -28,7 +28,7 @@
 """The offset that centers the target's own traces in the scope's window.
 
 The trace through the transformer has larger peaks on one side, and which side depends on how
-the transformer is connected: turned round, the trace comes out inverted. A fixed offset that
+the transformer is connected: turned around, the trace comes out inverted. A fixed offset that
 suits one way clips the other. probe() sets the offset to 0, takes a few traces of the target,
 and choose_offset() centers the window on them, so either way fits with nothing set by hand.
 The attacks do not care about the sign: they compare traces of the same run.
@@ -74,7 +74,7 @@ class Choice:
         return asdict(self)
 
     def describe(self, at):
-        clip = ''.join(f', {n} samples at the {end} code'
+        clip = ''.join(f', {n} {"sample" if n == 1 else "samples"} at the {end} code'
                        for n, end in ((self.clipped_low, 'lowest'), (self.clipped_high, 'highest'))
                        if n)
         return (f'auto offset, probe at {at:+g} V: {self.v_min:+.3f} to {self.v_max:+.3f} V '
@@ -112,7 +112,8 @@ def choose_offset(codes, volts_per_code, offset, code_range, volts_per_div):
     step = volts_per_div * GRID_DIV
     if clipped_low and clipped_high:
         raise SetupError(f'the target\'s traces reach both ends of the window at '
-                         f'{volts_per_div:g} V/div ({clipped_low} samples at the lowest code, '
+                         f'{volts_per_div:g} V/div ({clipped_low} '
+                         f'{"sample" if clipped_low == 1 else "samples"} at the lowest code, '
                          f'{clipped_high} at the highest): set a larger volts per division')
     warning = ''
     if clipped_low:
@@ -188,7 +189,7 @@ def capture_traces(scope, fire, n, timeout=2.0, retries=2, resync=None, note=say
             except (LinkError, BlockError) as e:
                 if attempt == retries:
                     raise
-                note(f'{type(e).__name__}: {e}; recovering')
+                note(f'{type(e).__name__}: {e}; recovering, up to a minute if the scope is gone')
                 note('scope: ' + scope.recover())
                 if resync is not None:
                     resync()
@@ -216,6 +217,8 @@ def probe(scope, settings, fire, n=PROBE_TRACES, timeout=2.0, note=say, probes=3
         codes = np.stack([t.codes for t in traces])
         c = choose_offset(codes, traces[0].volts_per_code, traces[0].volts_offset,
                           code_range(scope, codes), s.volts_per_div)
+        # from volts_offset to Settings.offset: they differ if code 0 is not the screen center
+        c.offset += s.offset - traces[0].volts_offset
         record.append(dict(c.as_dict(), at=s.offset, traces=len(traces)))
         note(c.describe(s.offset))
         if c.done:
