@@ -30,7 +30,7 @@
 The CPA's model is HW[SBOX[x]]: SBOX is the S-box, built from its definition (the inverse in
 GF(2^8), then the affine map), and HW the Hamming weight of each byte, its number of 1 bits.
 cpa.py checks the key it finds with encrypt(): the key must turn a plaintext into the
-ciphertext the chip answered.
+ciphertext the chip sent.
 """
 RCON = (0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1B, 0x36)
 # MIXCOLUMNS() (FIPS 197-upd1, 5.1.3): each column of the state times this matrix

@@ -29,7 +29,7 @@
 
 The trace through the transformer has larger peaks on one side, and which side depends on how
 the transformer is connected: turned around, the trace comes out inverted. A fixed offset that
-suits one way clips the other. probe() sets the offset to 0, takes a few traces of the target,
+suits one way can clip the other. probe() sets the offset to 0, takes a few traces of the target,
 and choose_offset() centers the window on them, so either way fits with nothing set by hand.
 The attacks do not care about the sign: they compare traces of the same run.
 """

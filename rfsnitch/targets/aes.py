@@ -29,7 +29,7 @@
 
 It prints "aes" once when it starts, then "pt: ". It reads a line of 32 hexadecimal digits, the
 plaintext, raises its trigger pin for a pulse of fixed width, encrypts the plaintext with AES-128
-under its built-in key, and answers the ciphertext in 32 lowercase hexadecimal digits before
+under its built-in key, and answers with the ciphertext, 32 lowercase hexadecimal digits, before
 "pt: " again. Any other line gets "ERR". It skips empty lines, so each line sent here starts with
 a carriage return, as the password target's do.
 """
@@ -65,7 +65,8 @@ class AesTarget(SerialTarget):
         answer = got[:-len(self.PROMPT)].strip()
         if answer == b'ERR':
             raise LinkError(f'the target answered ERR to {line}: a line it got was not 32 '
-                            'hexadecimal digits, so a byte was lost or added on the serial line')
+                            'hexadecimal digits, so a byte was lost, added or changed on the '
+                            'serial line')
         if not CIPHERTEXT.fullmatch(answer):
             raise LinkError(f'the target answered {got[-40:]!r} to {line}, not 32 hexadecimal '
                             'digits')

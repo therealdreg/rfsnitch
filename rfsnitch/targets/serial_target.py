@@ -50,8 +50,8 @@ TIMEOUT = 4.0               # seconds to wait for the target, a reset's 2 s incl
 QUIET = 0.02                # seconds: an FTDI adapter can hold a short packet 16 ms
 RESTARTED = ('; did its supply dip? T.VCC must read 3.0 V or more (3.8 V at 16 MHz), and each '
              'ground clip must be on GND ("The probes" in the README)')
-DIALOUT = ('; on Linux, add your user to the dialout group (sudo usermod -aG dialout $USER) and '
-           'log in again')
+DIALOUT = ('; on Linux, add your user to the dialout group (sudo usermod -aG dialout $USER; on '
+           'Arch Linux that group is uucp) and log in again')
 
 
 def open_hint(port, e):

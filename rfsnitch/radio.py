@@ -108,7 +108,7 @@ def demodulate(signal_, rate):
 def pilot_db(mpx, rate):
     """The 19 kHz pilot's strongest bin over the median bin from 17 kHz to 21 kHz, in dB: a clear
     line means a real stereo station, well demodulated. The bins narrow as the record grows, so
-    the same station reads about 10 dB more in a record ten times longer."""
+    at the same sample rate a station reads about 10 dB more in a record ten times longer."""
     spectrum = np.abs(np.fft.rfft(mpx * np.hanning(len(mpx))))
     f = np.fft.rfftfreq(len(mpx), 1 / rate)
     line = np.abs(f - PILOT) < 50
@@ -330,7 +330,7 @@ def main(argv=None):
     p.add_argument('--scope', default='auto',
                    help="auto (the default) tries the LAN address in RFSNITCH_SCOPE_LAN, then "
                         "USB; or give the scope's LAN address or a VISA resource. Over USB a "
-                        'record takes many seconds to come in')
+                        'record can take many seconds to come in')
     p.add_argument('--channel', type=int, default=1, metavar='N',
                    help='the channel of the 10X probe (default 1)')
     p.add_argument('--volts-per-div', type=float, default=0.02, metavar='VOLTS',
@@ -395,10 +395,11 @@ def main(argv=None):
             record = 14 * a.time_per_div
             taken = 0
             if getattr(scope.transport, 'is_usb', False):
-                # 14,000,000 samples came in over USB in 19 s, over the LAN in 2.4 s
+                # 14,000,000 samples came in over USB in 3.4 s on one day and in 19 s on another,
+                # over the LAN in 2.4 s
                 share = min(rate * record, POINTS) / POINTS
-                print(f'over USB each record of {record:g} s takes about {19 * share:.0f} s to '
-                      f'come in; over the LAN it takes about {2.4 * share:.1f} s, set up as '
+                print(f'over USB each record of {record:g} s can take {19 * share:.0f} s to come '
+                      f'in; over the LAN it takes about {2.4 * share:.1f} s, set up as '
                       '"Let Python reach the oscilloscope" in the README says', flush=True)
             while not ctrl_c.stopping() and (a.records == 0 or taken < a.records):
                 scope.arm(timeout=record + 2.0)

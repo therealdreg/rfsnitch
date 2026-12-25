@@ -74,7 +74,7 @@ LEAD = 2.0                  # sigma: on the new captures, the least the winner m
                             # other 35 by when they are scored on the new reference too
 MAX_AVERAGES = 256
 RETEST = 4                  # a position with no winner at RETEST times the M it began with tries
-                            # the position before again
+                            # the previous position again
 SCORE_WINDOW = 8e-6         # seconds: the difference lasts about 6 us after the departure
 # 28 us of trace at 500 MSa/s, the trigger 2 divisions from the left edge
 SETTINGS = Settings(channel=1, coupling='DC', impedance=1e6, bandwidth_limit=20e6, probe=1.0,
@@ -101,8 +101,8 @@ def scores(means, ref, start, stop):
 
 
 def stands_above(score, others):
-    """By how many standard deviations of `others` (ddof 1) the score stands above their mean: inf
-    when the others are all equal and it is above them, 0 when it is not above them."""
+    """By how many standard deviations of `others` (ddof 1) the score stands above their mean, less
+    than 0 when it is below. When the others are all equal: inf when it is above them, else 0."""
     o = np.asarray(others, float)
     spread, excess = float(o.std(ddof=1)), float(score - o.mean())
     return excess / spread if spread > 0 else (float('inf') if excess > 0 else 0.0)
@@ -141,7 +141,7 @@ class Spa(Aligner):
         """The mean of m captures of the attempt `text`, and the target's answer. Unless raw,
         each capture is lined up with the first capture of the run, and the mean goes through
         clean(). Unless `settled`, one capture is thrown away first. A capture after which the
-        target sent more than its answer, or that does not line up, is done again."""
+        target sent more than its answer, or that line_up() refuses, is done again."""
         answers, total, clipped = [], 0.0, 0
         lo, hi = self.scope.code_range()
 
@@ -242,8 +242,8 @@ class Spa(Aligner):
                                 else ' With a probe, add --low-pass.')
                         raise CaptureError(f'no character stands out at position {k}, even with '
                                            f'M = {m}: is the pickup, the probe or the cable on the '
-                                           "board, any amplifier powered, and the probe's switch "
-                                           f'at 10X?{hint}')
+                                           'board, any amplifier powered, the trigger right, and '
+                                           f"the probe's switch at 10X?{hint}")
                     m *= 2
                     n = (len(ALPHABET) + 1) * m
                     self.note(f'no character stands out at position {k}: again with M = {m}, '

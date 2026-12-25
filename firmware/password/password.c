@@ -40,11 +40,13 @@ SOFTWARE.
 #define STR(x) STR_(x)
 
 static const char password[] = STR(PASSWORD);
-/* spa.py's capture ends 24 us after the trigger: at 8 MHz that reaches the 16th character.
+/* spa.py's capture ends 24 us after the trigger: at 8 MHz that reaches the 16th character with
+   avr-gcc 14.3.0, and the 12th with avr-gcc 15 or 16, whose loop is slower.
    With one character there would be no loop to time. */
 _Static_assert(sizeof(password) >= 3 && sizeof(password) <= 17, "PASSWORD: 2 to 16 characters");
 
-/* Older compilers ignore the unroll pragma below, and the timing changes. */
+/* The unroll pragma below is new in avr-gcc 8. On this loop, versions 8 to 13 ignore it, with a
+   warning: for a password of 2 or 3 characters they write no loop, and the timing changes. */
 #if __GNUC__ < 8
 #error "Build with avr-gcc 8 or newer"
 #endif

@@ -69,7 +69,7 @@ class Settings:
     points: int                   # the memory depth asked for
     trigger_source: str           # 'C1' to 'C4', 'EXT'
     trigger_slope: str            # 'rise' or 'fall'
-    trigger_level: float          # volts
+    trigger_level: float          # volts; with EXT, at that input, whatever probe says
     trigger_delay: float          # seconds from the trigger to the center of the record
 
 

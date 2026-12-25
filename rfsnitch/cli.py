@@ -44,7 +44,8 @@ TRIGGER_HINT = ('is the wire from the target\'s trigger pin, PC0 (A0 on an Ardui
 SCOPE_OPTIONS = ('scope', 'offset', 'channel', 'volts_per_div', 'trigger_level', 'probe', 'coax')
 # AC coupling keeps the pin's steady 3 V out; at 0.05 V a division a few samples clipped
 PROBE_SETTINGS = dict(coupling='AC', probe=10.0, volts_per_div=0.1)
-# The same pin through a coax cable, at 1X: at 0.02 V a division our traces fit once centered
+# The same pin through a coax cable, at 1X: at 0.02 V a division some samples clipped in a few of
+# our runs at 8 MHz; at 16 MHz, or with the README's LED blinking, we used 0.05
 COAX_SETTINGS = dict(coupling='AC', probe=1.0, volts_per_div=0.02)
 
 

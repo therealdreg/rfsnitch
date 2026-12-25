@@ -98,7 +98,9 @@ def align(volts, template, first, last):
     up to MAX_LAG each way, at which volts[first:last] matches template[first:last] best, both
     with their mean taken out, refined by a parabola through the best match and its two
     neighbors. volts is then moved back by the lag with shift(). CaptureError when the template
-    is flat there or the best match is at the end of the search."""
+    is flat there or the best match is at the end of the search. A capture farther off, for example
+    by a whole tick of the chip, can still match inside the search: it then passes, with a wrong
+    lag."""
     if first < MAX_LAG or last + MAX_LAG > len(volts) or last <= first:
         raise ValueError(f'samples {first} to {last}, and {MAX_LAG} more each side, are not all '
                          f'in a trace of {len(volts)}')

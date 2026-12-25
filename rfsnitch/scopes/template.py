@@ -31,6 +31,11 @@ Copy this file to <vendor>_<family>.py in this folder, rename the class, fill in
 import the class in __init__.py and add it to DRIVERS there, then try it on the target with
 spa.py and cpa.py.
 
+The scope has to answer *IDN? over a link that transports.py opens: USB (USBTMC) or the LAN
+(VXI-11). One with only a raw socket, or only its maker's library, also needs a transport class
+there, used in open_transport(), whose query('*IDN?') returns "maker,model,serial,firmware".
+--scope auto looks on those two links only, so name such a scope in --scope, with :: in the name.
+
 What spa.py and cpa.py need from a driver:
 
 - MATCH, so that open_scope() picks the driver for the scope's *IDN? reply, and USB_VIDS, so

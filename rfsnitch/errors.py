@@ -38,15 +38,18 @@ class LinkError(RfsnitchError):
 
 
 class BlockError(RfsnitchError):
-    """A waveform reply does not follow the protocol: its header, length or terminator."""
+    """A reply of the scope does not follow the protocol: a waveform's header, length or terminator,
+    or no number where one is due."""
 
 
 class CaptureError(RfsnitchError):
-    """The scope did not capture: no trigger in time, an empty or unsettled capture."""
+    """A capture the run cannot use, such as one with no trigger in time, an empty one or one that
+    does not line up. The SPA also raises it when it finds no password."""
 
 
 class SetupError(CaptureError):
-    """The scope kept another value than the one sent, or cannot take a setting."""
+    """The scope kept another value than the one sent or cannot take a setting, or the target's
+    traces do not fit in its window."""
 
 
 class NotSupported(RfsnitchError):

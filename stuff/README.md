@@ -1,8 +1,8 @@
 # stuff
 
 Copies of documents the lessons use, so that you have them at hand. They are not under this
-repository's MIT license: each keeps its own terms, given below. The References of the main
-README link to these and to the documents we may not copy, such as the data sheets.
+repository's MIT license: each keeps its own terms, given below. The main README links to these,
+and its References to the documents we may not copy, such as the data sheets.
 
 - `NIST.FIPS.197-upd1.pdf`: National Institute of Standards and Technology (2001) Advanced
   Encryption Standard (AES). (Department of Commerce, Washington, D.C.), Federal Information

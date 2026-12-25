@@ -33,13 +33,12 @@ value, and the attack models that with the Hamming weight of the result, its num
 It sends random plaintexts and captures the trace of each encryption. Then, for each of the 16
 key bytes and each of the 256 guesses of it, it predicts that Hamming weight in every trace and
 takes the Pearson correlation of the prediction with the traces, sample by sample. The right
-guess predicts what the chip handled, so its correlation is the farthest from zero, at a time
-the chip handles that byte. The sign changes from one moment to the next, and a transformer
-connected the other way round turns the trace over, so the largest |correlation| wins. Each
-capture is lined up with the first capture of the run and high-passed, and low-passed too
-with --low-pass, with the same functions as spa.py. Every 50 traces the attack runs on all
-the traces so far, and the run stops as soon as the key found encrypts the first plaintext to
-the ciphertext the chip answered.
+guess predicts what the chip handled, so with enough traces its correlation is the farthest from
+zero. The sign changes from one moment to the next, and a transformer connected the other way
+round turns the trace over, so the largest |correlation| wins. Each capture is lined up with the
+first capture of the run and high-passed, and low-passed too with --low-pass, with the same
+functions as spa.py. Every 50 traces the attack runs on all the traces so far, and the run stops
+as soon as the key found encrypts the first plaintext to the ciphertext the chip sent.
 
 The functions before Cpa need no scope or target, so they work on saved traces too.
 """
@@ -175,7 +174,7 @@ class Cpa(Aligner):
 
     def capture(self, n):
         """Capture until there are n traces, each of a new random plaintext. A capture after
-        which the target sent more than its answer, or that does not line up, is done again.
+        which the target sent more than its answer, or that line_up() refuses, is done again.
         Every PROGRESS seconds it says how many traces it has and about how long the rest take."""
         sent, clipped, first = [], 0, len(self.traces)
         lo, hi = self.scope.code_range()
